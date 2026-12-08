@@ -80,6 +80,17 @@ closing slide. Each clip is a run of 5-second cells:
 Clips: sonata-sprint (Mozart K. 545), maple-strut (Joplin, Maple Leaf Rag),
 soldiers-reel (Soldier's Joy), ode-arcade (Beethoven, Ode to Joy),
 prelude-pulse (Bach, Prelude in C), minstrel-road (The Minstrel Boy).
+
+
+Clips with a lull at every 5-s mark (30-35 s): hero-fanfare (Handel, Conquering
+Hero, orchestral, 35 s), grenadier-stomp (British Grenadiers, brass-band march),
+tyne-ferry (Water of Tyne, calm 6/8 folk), abercairney-drift (Niel Gow, lo-fi).
+In the last beat or two of each cell (`lull_seconds`, 0.6-0.8 s) drums, bass and
+accompaniment stop, only melody and pads hold, and the audio dips about 10 dB
+before the next downbeat returns at full level (`lull_db` per cell in the
+catalog). Build just these with
+`.venv/bin/python examples/video-beds.py hero grenadiers tyne gow`.
+
 Output: `work/video-beds/<clip>.wav` `.mid` `.png` and `catalog.json` (cell
 start/end, role, description and loudness per cell).
 

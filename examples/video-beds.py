@@ -32,6 +32,7 @@ Cut a window:        examples/slice-5s.sh work/video-beds/<clip>.wav 10   (or fi
 import array
 import importlib.util
 import json
+import math
 import os
 import subprocess
 import sys
@@ -441,8 +442,216 @@ def clip_minstrel():
                 cells=c)
 
 
+# --------------------------------------------------------------------------
+# 30-35 s clips with a lull every 5 s. clip["lull"] = beats at the end of every
+# cell but the last in which drums, bass and accompaniment stop and only the
+# parts in clip["hold"] (melody, pads) ring on their last note, so a cut, a
+# slide change or a voice entry can land on any 5-s mark.
+# --------------------------------------------------------------------------
+def clip_hero():
+    """Handel, 'See the Conquering Hero Comes', 96 BPM: 2 bars per cell, 7 cells."""
+    h = Q("hero", 0, center=72)
+    HA, HB, HC = win(h, 0, 8), win(h, 8, 16), win(h, 16, 20)
+    ost = lambda ch, u=2, v=46: comp(ch, u, "1.2.3.2.", 55, v)
+    timp = lambda ch, u=2, v=68: comp(ch, u, "r......." if u == 2 else "r...", 38, v)
+    roots = lambda ch, u=2, v=52: comp(ch, u, "r-------" if u == 2 else "r---", 38, v, accent=0)
+    c = []
+    ch = ["D", "Bm", "A", "D"]
+    c.append(cell("motif", "Handel's opening on horn and trumpet, string ostinato, timpani", ch, 2, HA,
+                  hn=HA, tp=vel(HA, -20), os=ost(ch), tm=timp(ch), ce=roots(ch), st=pad(ch, 2, 55, 70, 3, 32),
+                  dr=drums(8, [(KICK, "X.......x......."), (SNARE, "....x.......x...")], 52)))
+    ch = ["A7", "A7", "G", "D", "D", "D", "A", "A"]
+    c.append(cell("bridge", "Answer: the second phrase on violin and flute, held strings, light beat", ch, 1, HB,
+                  vn=HB, fl=vel(tr(HB, 12), -24), st=pad(ch, 1, 55, 72, 3, 40), os=comp(ch, 1, "1.3.", 55, 42),
+                  ce=comp(ch, 1, "r...", 38, 54),
+                  dr=drums(8, [(KICK, "X.......x......."), (SNARE, "....g.......g..."), (HAT, "g.x.g.x.g.x.g.x.")], 50)))
+    ch = ["G", "G", "D", "A", "G", "A", "D", "D"]
+    m = HC + notes("B4/1 C#5/1 D5/2", 4, 84)
+    c.append(cell("bridge", "Cadence: the closing phrase on trumpet over horns, a timpani roll into D", ch, 1, m,
+                  tp=m, hn=vel(tr(m, -12), -14), os=comp(ch, 1, "1.3.", 55, 44), st=pad(ch, 1, 55, 72, 3, 38),
+                  tm=timp(ch, 1, 64) + fill(5, 1, 40, 70, 38), ce=comp(ch, 1, "r...", 38, 56),
+                  dr=drums(8, [(KICK, "X.......x......."), (SNARE, "....x.......x...")], 54) + fill(3, 1, 30, 60)))
+    ch = ["Dm", "F", "Am", "Dm"]
+    m = remode(HA)
+    c.append(cell("bridge", "Shadow: the opening in D dorian on cello, harp, hushed strings and timpani", ch, 2, tr(m, -12),
+                  ce=tr(m, -12), hp=comp(ch, 2, "1.2.3.4.", 55, 44), st=pad(ch, 2, 55, 70, 3, 34),
+                  tm=timp(ch, 2, 54), dr=drums(8, [(KICK, "x...............")], 44)))
+    ch = ["G", "Em", "D", "G"]
+    m = tr(HA, 5)
+    c.append(cell("bridge", "Lift: the opening in G, trumpet and flute over horns, full beat and crash", ch, 2, m,
+                  tp=m, fl=vel(tr(m, 12), -26), hn=vel(tr(m, -12), -10), os=ost(ch, v=50), tm=timp(ch, 2, 72),
+                  ce=roots(ch, v=56), st=pad(ch, 2, 55, 72, 3, 40),
+                  dr=hit(CRASH, 0, 74) + drums(8, [(KICK, "X...x...X...x..."), (SNARE, "....x.......x..."), (HAT, "g.x.g.x.g.x.g.x.")], 56)))
+    ch = ["D", "D", "D", "D", "A7", "A7", "G", "G"]
+    m = win(h, 8, 12, at=4)
+    stab = "[D4,F#4,A4,D5]/.5 R/1 [D4,F#4,A4,D5]/.5 R/2"
+    c.append(cell("bridge", "Break: brass stabs and a timpani roll, then the answer on glockenspiel over pizzicato", ch, 1, m,
+                  tp=notes(stab, 0, 90), hn=notes(stab.replace("4", "3").replace("D5", "D4"), 0, 84),
+                  tm=notes("D2/.5 R/1 D2/.5 R/1 A1/.25 A1/.25 A1/.25 A1/.25", 0, 78),
+                  gl=m, pz=comp(ch[4:], 1, "r.f.", 43, 58, at=4), st=pad(ch[4:], 1, 55, 70, 3, 34, at=4),
+                  dr=hit(KICK, 0, 80) + hit(CRASH, 0, 60) + hit(KICK, 1.5, 74) + fill(2.5, 1.5, 30, 72)
+                  + drums(4, [(KICK, "X.......x......."), (HAT, "g.x.g.x.g.x.g.x.")], 52, at=4)))
+    ch = ["D", "Bm", "D", "D"]
+    c.append(cell("denouement", "The opening bar, then a full D chord struck 2.5 s before the end", ch, 2, win(h, 0, 4),
+                  hn=win(h, 0, 4) + [(b(4), b(4), [62, 69], 84)], tp=vel(win(h, 0, 4), -18) + [(b(4), b(4), [74], 78)],
+                  os=ost(ch[:2]), st=pad(ch[:2], 2, 55, 72, 3, 38) + ring("D", 4, 8, 55, 74, 4, 54),
+                  tm=timp(ch[:1]) + notes("A1/.25 A1/.25 A1/.25 A1/.25", 3, 70) + hit(38, 4, 86, 4),
+                  ce=roots(ch[:2]) + hit(38, 4, 70, 4),
+                  dr=drums(4, [(KICK, "X.......x......."), (SNARE, "....x.......x...")], 54) + hit(CRASH, 4, 70) + hit(KICK, 4, 80)))
+    return dict(id="hero-fanfare", title="Hero Fanfare", bpm=96, bpc=2, quote="hero", lull=1,
+                hold=("hn", "tp", "vn", "fl", "ce", "gl", "st"),
+                style="Orchestral / cinematic", instruments="French horn, trumpet, flute, violin, strings, cello, harp, timpani, glockenspiel, pizzicato, light kit",
+                desc="Handel's 'See the Conquering Hero Comes' (1747) as a warm orchestral fanfare.",
+                inst=dict(hn=(0, 60), tp=(1, 56), st=(2, 49), os=(3, 48), vn=(4, 40), fl=(5, 73), ce=(6, 42),
+                          hp=(7, 46), tm=(8, 47), gl=(10, 9), pz=(11, 45), dr=(9, None)),
+                cells=c)
+
+
+def clip_grenadiers():
+    """The British Grenadiers, 144 BPM: 6 bars of 2/4 (3 of the 4/4 grid) per cell."""
+    g = Q("grenadiers", 0, center=74, beat=-1)      # pickup falls before 0 and is dropped
+    P = win(g, 0, 8) + notes("B4/.5 C#5/.5 D5/3", 8, 84)
+    AN = notes("A4/.5 B4/.5 A4/.5 F#4/.5 D4/1 F#4/1 G4/.5 A4/.5 B4/.5 G4/.5 E4/2 F#4/.5 G4/.5 A4/3", 0, 82)
+    line = [(KICK, "X.......x......."), (SNARE, "x.gxg.x.x.gxg.x.")]
+    pop = [(KICK, "X.......x......."), (SNARE, "....x.......x..."), (HAT, "x.x.x.x.x.x.x.x.")]
+    oom = lambda ch, v=70: comp(ch, 2, "r...f...", 38, v)
+    pah = lambda ch, v=50: comp(ch, 2, "..c...c.", 55, v)
+    c = []
+    ch = ["D", "D", "G", "A", "D", "D"]
+    c.append(cell("motif", "The march on piccolo over oom-pah tuba and trombones, drumline snare", ch, 2, P,
+                  pc=P, tb=pah(ch), tu=oom(ch), dr=hit(CRASH, 0, 60) + drums(12, line, 54)))
+    ch = ["D", "D", "G", "Em", "D", "A"]
+    c.append(cell("bridge", "Answer: a counter-strain on trumpet, clarinet above, backbeat, ends on A", ch, 2, AN,
+                  tp=AN, cl=vel(tr(AN, 12), -24), tb=pah(ch, 46), tu=oom(ch, 66), hn=pad(ch, 2, 50, 65, 3, 34),
+                  dr=drums(12, pop, 52)))
+    ch = ["D", "D", "D", "G", "A", "A"]
+    m = win(g, 4, 8, at=6)
+    st = "[D4,F#4,A4]/.5 R/1 [D4,F#4,A4]/.5"
+    c.append(cell("bridge", "Break: band stabs, a drumline solo, then the tune's second half on piccolo and glockenspiel", ch, 2, m,
+                  tb=notes(st, 0, 88), hn=notes(st, 0, 70), tu=notes("D2/.5 R/1 D2/.5", 0, 84) + comp(ch[3:], 2, "r...f...", 38, 66, at=6), pc=m, gl=vel(m, -14), tp=comp(ch[3:], 2, "..c...c.", 55, 44, at=6),
+                  dr=hit(KICK, 0, 80) + hit(CRASH, 0, 64) + hit(KICK, 1.5, 76)
+                  + drums(4, [(SNARE, "x.gxg.x.x.gxXxXx"), (KICK, "X.......x.......")], 58, at=2)
+                  + hit(CRASH, 6, 60) + drums(4, pop, 54, at=6)))
+    ch = ["Dm", "Dm", "G", "Am", "Dm", "Dm"]
+    m = tr(remode(P), -12)
+    c.append(cell("bridge", "Shadow: the march in D dorian on low clarinet, bassoon bass, side-stick", ch, 2, m,
+                  cl=m, bn=comp(ch, 2, "r...f...", 38, 62), hn=pad(ch, 2, 50, 65, 3, 38),
+                  dr=drums(12, [(SIDE, "x...g...x...g.g."), (KICK, "x.......x.......")], 50)))
+    ch = ["G", "G", "C", "D", "G", "G"]
+    m = tr(P, 5)
+    c.append(cell("bridge", "Lift: the march in G, piccolo and trumpets in octaves, full band and crash", ch, 2, m,
+                  pc=m, tp=vel(tr(m, -12), -6), tb=pah(ch, 54), tu=oom(ch, 72), hn=pad(ch, 2, 50, 65, 3, 40),
+                  dr=hit(CRASH, 0, 74) + drums(12, [(KICK, "X...x...X...x..."), (SNARE, "x.gxg.x.x.gxg.x."), (HAT, "..x...x...x...x.")], 56)))
+    ch = ["D", "D", "A7", "D", "D", "D"]
+    m = win(g, 0, 4) + notes("G5/.5 E5/.5 C#5/.5 E5/.5", 4, 84)
+    c.append(cell("denouement", "The opening bar, then the band lands on D 2.5 s before the end", ch, 2, m,
+                  pc=m + [(b(6), b(6), [74], 88)], tp=vel(tr(m, -12), -8) + [(b(6), b(6), [62], 80)],
+                  tb=pah(ch[:3]) + ring("D", 6, 12, 50, 66, 4, 66), tu=oom(ch[:3]) + hit(38, 6, 84, 6),
+                  dr=drums(5, line, 54) + fill(5, 1, 40, 80) + hit(CRASH, 6, 74) + hit(KICK, 6, 84)))
+    return dict(id="grenadier-stomp", title="Grenadier Stomp", bpm=144, bpc=3, quote="grenadiers", lull=2,
+                hold=("pc", "tp", "cl", "hn", "gl"),
+                style="Brass band / drumline march", instruments="Piccolo, trumpet, clarinet, horn, trombones, tuba, bassoon, glockenspiel, drumline snare, kit",
+                desc="'The British Grenadiers' (trad., 18th c.) as a bright brass-band march.",
+                inst=dict(pc=(0, 72), tp=(1, 56), tb=(2, 57), tu=(3, 58), gl=(4, 9), cl=(5, 71), bn=(6, 70),
+                          hn=(7, 60), dr=(9, None)),
+                cells=c)
+
+
+def clip_tyne():
+    """The Water of Tyne in 6/8, 144 BPM (dotted quarter 96): 4 bars of 6/8 per cell."""
+    t = Q("tyne", 0, center=67)
+    TY = win(t, 0, 12)
+    AN = notes("B4/.5 A4/.5 F#4/.5 A4/1 F#4/.5 G4/.5 F#4/.5 E4/.5 D4/1.5 "
+               "E4/.5 F#4/.5 G4/.5 A4/1 B4/.5 E4/.5 F#4/.5 D4/2", 0, 76)
+    arp = lambda ch, v=50: comp(ch, 3, "1.2.3.4.3.2.", 50, v)
+    harp = lambda ch, v=42: comp(ch, 3, "1.2.3.4.5.6.", 55, v)
+    cel = lambda ch, v=50: comp(ch, 3, "r-----f-----", 38, v, accent=0)
+    lilt = [(SHAKER, "x.g.g.x.g.g."), (KICK, "x...........")]
+    c = []
+    ch = ["D", "D", "Em", "A"]
+    c.append(cell("motif", "The air on flute over picked nylon guitar and cello, soft shaker", ch, 3, tr(TY, 12),
+                  fl=tr(TY, 12), gt=arp(ch), ce=cel(ch), dr=drums(12, lilt, 46)))
+    ch = ["Bm7", "G", "Em7", "D"]
+    c.append(cell("bridge", "Answer: a second strain on clarinet over harp and strings, home to D", ch, 3, AN,
+                  cl=AN, hp=harp(ch), st=pad(ch, 3, 55, 70, 3, 34), ce=cel(ch, 46),
+                  dr=drums(12, [(SHAKER, "x.g.g.x.g.g."), (LTOM, "x.....g.....")], 44)))
+    ch = ["Dm", "Dm", "C", "Am"]
+    m = remode(TY)
+    c.append(cell("bridge", "Shadow: the air in D dorian on piano, strings only, the beat drops out", ch, 3, m,
+                  pn=m, st=pad(ch, 3, 50, 67, 3, 40), ce=cel(ch, 44), dr=drums(12, [(SHAKER, "g.....g.....")], 40)))
+    ch = ["G", "G", "Am", "D"]
+    m = tr(TY, 5)
+    c.append(cell("bridge", "Lift: the air in G on violin, flute an octave up, guitar and frame drum", ch, 3, m,
+                  vn=m, fl=vel(tr(m, 12), -26), gt=arp(ch, 48), ce=cel(ch, 50),
+                  dr=drums(12, [(LTOM, "x..g..x..g.g"), (SHAKER, "x.g.g.x.g.g."), (KICK, "x.....x.....")], 48)))
+    ch = ["Bm7", "G", "Em7", "D"]
+    m = tr(AN, 12)
+    c.append(cell("bridge", "Interlude: the second strain on celesta over pizzicato strings and harp", ch, 3, m,
+                  cs=m, pz=comp(ch, 3, "r.....f.....", 50, 54), hp=harp(ch, 38), st=pad(ch, 3, 55, 70, 3, 30),
+                  dr=drums(12, [(SHAKER, "g.g.g.g.g.g.")], 40)))
+    ch = ["D", "D", "D", "D"]
+    m = tr(win(t, 0, 6), 12)
+    c.append(cell("denouement", "The air's first two bars, then a D chord with a harp roll, 2.5 s before the end", ch, 3, m,
+                  fl=m + [(b(6), b(6), [74], 74)], gt=arp(ch[:2]) + ring("D", 6, 12, 50, 67, 4, 54),
+                  hp=notes("D4/.5 F#4/.5 A4/.5 D5/.5 F#5/4", 6, 48), ce=cel(ch[:2]) + hit(38, 6, 62, 6),
+                  st=ring("D", 6, 12, 55, 74, 4, 40), dr=drums(6, lilt, 46)))
+    return dict(id="tyne-ferry", title="Tyne Ferry", bpm=144, bpc=3, quote="tyne", lull=1.5,
+                hold=("fl", "cl", "pn", "vn", "cs", "st"),
+                style="Gentle folk (6/8)", instruments="Flute, clarinet, violin, piano, celesta, nylon guitar, harp, strings, cello, frame drum, shaker",
+                desc="'The Water of Tyne' (Northumbrian, pub. 1882) as a calm, lilting acoustic piece.",
+                inst=dict(fl=(0, 73), gt=(1, 24), ce=(2, 42), hp=(3, 46), cl=(4, 71), st=(5, 49), pn=(6, 0),
+                          vn=(7, 40), cs=(8, 8), pz=(10, 45), dr=(9, None)),
+                cells=c)
+
+
+def clip_gow():
+    """Niel Gow, Lamentation for Abercairney, 96 BPM lo-fi: 2 bars per cell."""
+    w = Q("gow", 0, center=72)
+    GW = win(w, 0, 8)
+    AN = notes("A4/.5 B4/.25 D5/.25 E5/.5 F#5/.5 E5/1 D5/.5 B4/.5 A4/.5 F#4/.75 E4/.25 D4/.5 E4/.5 F#4/1.5", 0, 74)
+    lofi = [(KICK, "X......x..X....."), (SNARE, "....x.......x..."), (HAT, "x.g.x.g.x.g.x.g.")]
+    keys = lambda ch, v=44: comp(ch, 2, "c....c..", 55, v)
+    bass = lambda ch, v=62: comp(ch, 2, "r.....f.", 38, v)
+    c = []
+    ch = ["Dmaj7", "Bm7", "Gmaj7", "Em7"]
+    c.append(cell("motif", "Gow's air on vibraphone over Rhodes chords, bass and a lo-fi beat", ch, 2, GW,
+                  vb=GW, ep=keys(ch), bs=bass(ch), dr=drums(8, lofi, 50)))
+    ch = ["Gmaj7", "A", "Bm7", "D"]
+    c.append(cell("bridge", "Answer: a second phrase on flute, side-stick beat, soft strings", ch, 2, AN,
+                  fl=AN, ep=keys(ch, 42), bs=bass(ch), st=pad(ch, 2, 55, 70, 3, 30),
+                  dr=drums(8, [(KICK, "X......x..X....."), (SIDE, "....x.......x..."), (HAT, "x.g.x.g.x.g.x.g.")], 48)))
+    ch = ["Bm7", "Gmaj7", "Em7", "Em7"]
+    c.append(cell("bridge", "Shadow: the air on muted trumpet, re-harmonised in B minor, kick and hats only", ch, 2, GW,
+                  mt=GW, ep=comp(ch, 2, "c-------", 55, 40, accent=0), bs=bass(ch, 58),
+                  dr=drums(8, [(KICK, "X.........x....."), (HAT, "g.g.g.g.g.g.g.g.")], 46)))
+    ch = ["Gmaj7", "Em7", "Cmaj7", "Am7"]
+    m = tr(GW, 5)
+    c.append(cell("bridge", "Lift: the air in G on piano with strings, full beat and shaker", ch, 2, m,
+                  pn=m, st=pad(ch, 2, 55, 72, 3, 38), ep=keys(ch, 40), bs=bass(ch, 64),
+                  dr=hit(CRASH, 0, 54) + drums(8, lofi + [(SHAKER, "g.x.g.x.")], 52)))
+    ch = ["Dmaj7", "Dmaj7", "Bm7", "D"]
+    m = tr(win(AN, 4, 8, at=4), -12)
+    c.append(cell("bridge", "Break: a held Rhodes chord and a side-stick fill, then the answer's tail on cello", ch, 2, m,
+                  ep=ring("Dmaj7", 0, 2, 55, 72, 4, 56) + comp(ch[2:], 2, "c....c..", 55, 42, at=4),
+                  bs=hit(38, 0, 70, 2) + comp(ch[2:], 2, "r.....f.", 38, 60, at=4), ce=m,
+                  dr=hit(KICK, 0, 70) + fill(2.5, 1.5, 24, 56, SIDE) + drums(4, lofi, 48, at=4)))
+    ch = ["Dmaj7", "Bm7", "Dmaj7", "Dmaj7"]
+    c.append(cell("denouement", "The air's first bar, then a Dmaj7 chord 2.5 s before the end", ch, 2, win(w, 0, 4),
+                  vb=win(w, 0, 4) + [(b(4), b(4), [74, 78], 70)], ep=keys(ch[:2]) + ring("Dmaj7", 4, 8, 55, 72, 4, 50),
+                  bs=bass(ch[:2]) + hit(38, 4, 70, 4), st=ring("Dmaj7", 4, 8, 55, 74, 4, 34),
+                  dr=drums(4, lofi, 50) + hit(RIDE, 4, 48) + hit(KICK, 4, 64)))
+    return dict(id="abercairney-drift", title="Abercairney Drift", bpm=96, bpc=2, quote="gow", lull=1,
+                hold=("vb", "fl", "mt", "pn", "ce", "st"),
+                style="Lo-fi / chill", instruments="Vibraphone, flute, muted trumpet, piano, cello, Rhodes, strings, bass, lo-fi kit",
+                desc="Niel Gow's 'Lamentation for Abercairney' (c. 1790) as a calm lo-fi groove.",
+                inst=dict(vb=(0, 11), ep=(1, 4), bs=(2, 33), fl=(3, 73), mt=(4, 59), pn=(5, 0), st=(6, 49),
+                          ce=(7, 42), dr=(9, None)),
+                cells=c)
+
+
 CLIPS = {"sonata": clip_sonata, "maple": clip_maple, "soldiers": clip_soldiers, "ode": clip_ode,
-         "prelude": clip_prelude, "minstrel": clip_minstrel}
+         "prelude": clip_prelude, "minstrel": clip_minstrel,
+         "hero": clip_hero, "grenadiers": clip_grenadiers, "tyne": clip_tyne, "gow": clip_gow}
 
 
 # --------------------------------------------------------------------------
@@ -504,11 +713,74 @@ def level_cells(path, n, cap=6.0, ramp=0.04):
                     "-c:a", "pcm_f32le", str(path)], input=a.tobytes(), check=True)
 
 
+def gate(ev, ct, lull, keep):
+    """The lull before a cell boundary: drop notes that start in the last `lull`
+    beats. Parts that keep (melody, pads) hold their last note to the boundary;
+    the others (drums, bass, accompaniment) are cut where the lull begins."""
+    w0 = ct - b(lull)
+    ev = [e for e in ev if e[0] < w0]
+    if not keep:
+        return [(t, min(d, w0 - t), n, v) for t, d, n, v in ev]
+    last = max((t for t, _, _, _ in ev), default=None)
+    return [(t, ct - t if t == last and t + d >= w0 - TPQ else d, n, v) for t, d, n, v in ev]
+
+
+def duck_lulls(path, n, lull_s, depth=-10.0, down=0.18, up=0.03):
+    """Dip the audio by `depth` dB through each lull: ease down over `down` s
+    from where the lull starts, hold, and come back in the last `up` s so the
+    next cell's downbeat lands at full level."""
+    pcm = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(path), "-f", "f32le", "-ac", "2", "-"],
+                         capture_output=True, check=True).stdout
+    a = array.array("f", pcm)
+    lo = 10 ** (depth / 20)
+    for i in range(n - 1):
+        end = (i + 1) * CELL
+        f0, f1, f2 = round((end - lull_s) * SR), round((end - up) * SR), round(end * SR)
+        fd = f0 + round(down * SR)
+        for f in range(f0, min(f2, len(a) // 2)):
+            if f < fd:
+                x = (f - f0) / (fd - f0)
+                g = 1 + (lo - 1) * (0.5 - 0.5 * math.cos(math.pi * x))
+            elif f < f1:
+                g = lo
+            else:
+                x = (f - f1) / (f2 - f1)
+                g = lo + (1 - lo) * x
+            a[2 * f] *= g
+            a[2 * f + 1] *= g
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "f32le", "-ar", str(SR), "-ac", "2", "-i", "-",
+                    "-c:a", "pcm_f32le", str(path)], input=a.tobytes(), check=True)
+
+
+def lull_depth(wav, n, lull_s):
+    """dB from the body of each cell to its lull (RMS), cells 0..n-2."""
+    pcm = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(wav), "-f", "f32le", "-ac", "1", "-"],
+                         capture_output=True, check=True).stdout
+    a = array.array("f", pcm)
+
+    def rms(t0, t1):
+        xs = a[round(t0 * SR):round(t1 * SR)]
+        return (sum(x * x for x in xs) / max(1, len(xs))) ** 0.5 + 1e-9
+
+    out = []
+    for i in range(n - 1):
+        end = (i + 1) * CELL
+        body, lull = rms(i * CELL + 0.3, end - lull_s - 0.1), rms(end - lull_s + 0.15, end - 0.03)
+        out.append(round(20 * math.log10(lull / body), 1))
+    return out
+
+
 def build(clip):
     cid, bpm, bpc, cells = clip["id"], clip["bpm"], clip["bpc"], clip["cells"]
     assert abs(bpc * 4 * 60 / bpm - CELL) < 1e-9, "a cell must be exactly 5 s of whole bars"
     ct, n = bpc * gm.BAR, len(cells)
     L = n * CELL
+    lull, hold = clip.get("lull"), set(clip.get("hold", ()))
+    if lull:
+        for i, c in enumerate(cells[:-1]):
+            c["parts"] = {k: gate(ev, ct, lull, k in hold) for k, ev in c["parts"].items()}
+            if c["mel"]:
+                c["mel"] = gate(c["mel"], ct, lull, True)
     per = {k: [] for k in clip["inst"]}
     for i, c in enumerate(cells):
         for k, ev in c["parts"].items():
@@ -529,23 +801,33 @@ def build(clip):
     gm.run(["ffmpeg", "-y", "-loglevel", "error", "-i", raw, "-t", f"{L:.3f}", "-af",
             f"afade=t=in:d=0.004,afade=t=out:st={L - 1.6:.3f}:d=1.6", "-c:a", "pcm_f32le", cut])
     level_cells(cut, n)
+    if lull:
+        duck_lulls(cut, n, lull * 60 / bpm)
     li, tp = loud(cut)
     gain = min(LUFS - li, PEAK - tp)
-    gm.run(["ffmpeg", "-y", "-loglevel", "error", "-i", cut, "-af", f"volume={gain:.2f}dB", "-c:a", "pcm_s16le", wav])
+    af = f"volume={gain:.2f}dB"
+    if lull and gain < LUFS - li - 0.5:     # peak-bound: limit the few peaks instead of turning the clip down
+        af = f"volume={LUFS - li:.2f}dB,alimiter=limit={10 ** ((PEAK - 0.5) / 20):.4f}:attack=2:release=60:level=false"
+    gm.run(["ffmpeg", "-y", "-loglevel", "error", "-i", cut, "-af", af, "-c:a", "pcm_s16le", wav])
     marks = ",".join(f"drawbox=x={round(1000 * i / n) - 1}:y=0:w=2:h=110:color=white@0.35:t=fill" for i in range(1, n))
     gm.run(["ffmpeg", "-y", "-loglevel", "error", "-i", wav, "-filter_complex",
             f"showwavespic=s=1000x110:scale=sqrt:colors=#a78bfa,{marks}", "-frames:v", "1", wav.with_suffix(".png")])
     var = bar_variety(merged, n * bpc)
     m = gm.PD[clip["quote"]]
-    print(f"== {cid}: {L:.0f}s, {n} cells, {bpm} BPM, unique bars {var:.2f}  ({m['composer']}: {m['title'][:40]})")
+    lull_s = lull * 60 / bpm if lull else None
+    dips = lull_depth(wav, n, lull_s) + [None] if lull else [None] * n
+    print(f"== {cid}: {L:.0f}s, {n} cells, {bpm} BPM, unique bars {var:.2f}"
+          + (f", lull {lull_s:.2f}s before every 5-s mark" if lull else "") + f"  ({m['composer']}: {m['title'][:40]})")
     out_cells = []
     for i, c in enumerate(cells):
         ci, _ = loud(wav, i * CELL, CELL)
         cl = clash(c["mel"], c["chords"], c["unit"]) if c["mel"] else None
-        print(f"   {i * CELL:4.0f}-{(i + 1) * CELL:2.0f}s {c['role']:10s} {ci:6.1f} LUFS  clash {cl if cl is not None else '-'}  {c['label'][:58]}")
+        dip = f"lull {dips[i]:+5.1f} dB" if dips[i] is not None else " " * 13
+        print(f"   {i * CELL:4.0f}-{(i + 1) * CELL:2.0f}s {c['role']:10s} {ci:6.1f} LUFS  {dip}  clash {cl if cl is not None else '-'}  {c['label'][:52]}")
         out_cells.append(dict(index=i, start=i * CELL, end=(i + 1) * CELL, role=c["role"], label=c["label"],
-                              chords=c["chords"], lufs=round(ci, 1)))
+                              chords=c["chords"], lufs=round(ci, 1), **({"lull_db": dips[i]} if dips[i] is not None else {})))
     return dict(id=cid, title=clip["title"], style=clip["style"], instruments=clip["instruments"], desc=clip["desc"],
+                **({"lull_seconds": round(lull_s, 3)} if lull else {}),
                 bpm=bpm, bars_per_cell=bpc, seconds=L, cell_seconds=CELL, cells=out_cells, unique_bars=var,
                 file=wav.name, midi=mid.name, png=wav.with_suffix(".png").name,
                 quote=dict(title=m["title"], composer=m["composer"], year=m["year"], source=m["source"]))
