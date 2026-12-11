@@ -653,6 +653,12 @@ CLIPS = {"sonata": clip_sonata, "maple": clip_maple, "soldiers": clip_soldiers, 
          "prelude": clip_prelude, "minstrel": clip_minstrel,
          "hero": clip_hero, "grenadiers": clip_grenadiers, "tyne": clip_tyne, "gow": clip_gow}
 
+# 15 more lull clips: classical, jazz, new age (examples/genre_beds.py)
+_spec = importlib.util.spec_from_file_location("genre_beds", HERE / "genre_beds.py")
+_gb = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_gb)
+CLIPS.update(_gb.clips(sys.modules[__name__]))
+
 
 # --------------------------------------------------------------------------
 # build
@@ -725,15 +731,15 @@ def gate(ev, ct, lull, keep):
     return [(t, ct - t if t == last and t + d >= w0 - TPQ else d, n, v) for t, d, n, v in ev]
 
 
-def duck_lulls(path, n, lull_s, depth=-10.0, down=0.18, up=0.03):
-    """Dip the audio by `depth` dB through each lull: ease down over `down` s
+def duck_lulls(path, n, lull_s, depth, down=0.18, up=0.03):
+    """Dip the audio by `depth[i]` dB through each lull: ease down over `down` s
     from where the lull starts, hold, and come back in the last `up` s so the
     next cell's downbeat lands at full level."""
     pcm = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(path), "-f", "f32le", "-ac", "2", "-"],
                          capture_output=True, check=True).stdout
     a = array.array("f", pcm)
-    lo = 10 ** (depth / 20)
     for i in range(n - 1):
+        lo = 10 ** (depth[i] / 20)
         end = (i + 1) * CELL
         f0, f1, f2 = round((end - lull_s) * SR), round((end - up) * SR), round(end * SR)
         fd = f0 + round(down * SR)
@@ -773,7 +779,7 @@ def lull_depth(wav, n, lull_s):
 def build(clip):
     cid, bpm, bpc, cells = clip["id"], clip["bpm"], clip["bpc"], clip["cells"]
     assert abs(bpc * 4 * 60 / bpm - CELL) < 1e-9, "a cell must be exactly 5 s of whole bars"
-    ct, n = bpc * gm.BAR, len(cells)
+    ct, n = round(bpc * gm.BAR), len(cells)
     L = n * CELL
     lull, hold = clip.get("lull"), set(clip.get("hold", ()))
     if lull:
@@ -802,7 +808,10 @@ def build(clip):
             f"afade=t=in:d=0.004,afade=t=out:st={L - 1.6:.3f}:d=1.6", "-c:a", "pcm_f32le", cut])
     level_cells(cut, n)
     if lull:
-        duck_lulls(cut, n, lull * 60 / bpm)
+        depth = [-10.0] * (n - 1)
+        if "lull_target" in clip:           # dip only as far as the music does not already fall by itself
+            depth = [max(-10.0, min(0.0, clip["lull_target"] - x)) for x in lull_depth(cut, n, lull * 60 / bpm)]
+        duck_lulls(cut, n, lull * 60 / bpm, depth)
     li, tp = loud(cut)
     gain = min(LUFS - li, PEAK - tp)
     af = f"volume={gain:.2f}dB"
@@ -812,8 +821,8 @@ def build(clip):
     marks = ",".join(f"drawbox=x={round(1000 * i / n) - 1}:y=0:w=2:h=110:color=white@0.35:t=fill" for i in range(1, n))
     gm.run(["ffmpeg", "-y", "-loglevel", "error", "-i", wav, "-filter_complex",
             f"showwavespic=s=1000x110:scale=sqrt:colors=#a78bfa,{marks}", "-frames:v", "1", wav.with_suffix(".png")])
-    var = bar_variety(merged, n * bpc)
-    m = gm.PD[clip["quote"]]
+    var = bar_variety(merged, int(n * bpc))
+    m = clip.get("source") or gm.PD[clip["quote"]]
     lull_s = lull * 60 / bpm if lull else None
     dips = lull_depth(wav, n, lull_s) + [None] if lull else [None] * n
     print(f"== {cid}: {L:.0f}s, {n} cells, {bpm} BPM, unique bars {var:.2f}"

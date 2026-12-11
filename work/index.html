@@ -28,10 +28,11 @@
  button.cell:hover { border-color:var(--acc); } button.cell span { color:var(--dim); }
  button.cell.motif { border-left:3px solid #34d399; } button.cell.bridge { border-left:3px solid #a78bfa; } button.cell.denouement { border-left:3px solid #fbbf24; }
  .plan { background:#11141b; border-radius:8px; padding:8px 12px; margin:8px 0; }
+h2.sec, section.card { scroll-margin-top: 52px; }
 </style></head><body><main>
 <h1>music-pipe-rs — all previews</h1>
 <p class="dim small">Everything generated so far, all on one page. Regenerate with <code>.venv/bin/python examples/compose-upbeat.py</code>, <code>.venv/bin/python examples/game-music.py</code> and <code>.venv/bin/python examples/video-beds.py</code>; serve <code>work/</code> with basic-http-server (see docs/generated-music.md).</p>
-<nav><a href="#toc">Contents</a><a href="#video">Video backgrounds</a><a href="#game">Game background music</a><a href="#beds">Slide beds</a><a href="game-music/catalog.json">catalog.json</a></nav>
+<nav><a href="#toc">Contents</a><a href="#video">Video backgrounds</a><a href="#game">Game background music</a><a href="#beds">Slide beds</a><a href="#beds-classical">New: Classical</a><a href="#beds-jazz">New: Jazz</a><a href="#beds-newage">New: New age</a><a href="game-music/catalog.json">catalog.json</a></nav>
 
 <section class="card toc" id="toc">
  <div class="tocgrid">
@@ -50,7 +51,7 @@
 <h2 class="part" id="video">1 · Video backgrounds</h2>
 <h2 class="sec" id="upbeat">Modern upbeat (10–15 s, one-shot)</h2><div class="grid2" id="list-modern"></div>
 <h2 class="sec" id="loft">ca. 1970 pre-disco / Loft-inspired (10–15 s, one-shot)</h2><div class="grid2" id="list-1970"></div>
-<h2 class="sec" id="beds">Slide-transition beds (20–30 s, 5-second cells)</h2>
+<h2 class="sec" id="beds">Slide-transition beds (20–35 s, 5-second cells)</h2>
 <div class="card small"><b>How to use:</b> every clip is a run of 5-second cells, each starting on a downbeat:
  <b>motif</b> (0–5 s, opening slide) → <b>bridges</b> (each different: answer, dorian shadow, lift to G, break) → <b>dénouement</b> (last 5 s, ends on the home chord).
  Take 0–5 for the title, any <i>n</i>…<i>n</i>+5 for separators (cell starts give whole phrases; no cell repeats another), and L−5…L for the closing slide.
@@ -94,15 +95,18 @@ for (const [id, names] of Object.entries(up)) for (const name of names) {
 }
 fetch(`video-beds/catalog.json?ts=${ts}`).then(r => r.json()).then(cat => {
   const v = f => `video-beds/${f}?ts=${ts}`;
-  document.getElementById("toc-beds").innerHTML = cat.clips.map(c =>
-    `<li><a href="#bed-${c.id}">${c.title}</a> <span class="dim">— ${c.style}, ${c.seconds}s</span> <span class="quote">♪ ${c.quote.title.split(" (")[0]}</span></li>`).join("");
-  document.getElementById("bed-list").innerHTML = cat.clips.map(c => `
-    <section class="card" id="bed-${c.id}"><div class="head"><h3>${c.title}</h3><span class="tags">${c.style} · D · ${c.bpm} BPM · ${c.seconds}s = ${c.cells.length} × 5 s · ${Math.round(c.unique_bars * 100)}% unique bars</span></div>
+  const G = [["classical", "Classical", /^Classical/], ["jazz", "Jazz", /^Jazz/], ["newage", "New age", /^New age/], ["lull", "Other beds with lulls", null], ["other", "Earlier beds (no lulls)", null]];
+  const groupOf = c => (G.find(g => g[2] && g[2].test(c.style) && c.lull_seconds) || [c.lull_seconds ? "lull" : "other"])[0];
+  const groups = G.map(([id, name, re]) => ({id, name, isNew: !!re, clips: cat.clips.filter(c => groupOf(c) === id)})).filter(g => g.clips.length);
+  document.getElementById("toc-beds").innerHTML = groups.map(g => `<li><a href="#beds-${g.id}"><b>${g.name}</b></a>${g.isNew ? ' <span class="new">new</span>' : ""}<ul>` + g.clips.map(c =>
+    `<li><a href="#bed-${c.id}">${c.title}</a> <span class="dim">— ${c.style}, ${c.seconds}s</span> <span class="quote">♪ ${c.quote.title.split(" (")[0]}</span></li>`).join("") + "</ul></li>").join("");
+  document.getElementById("bed-list").innerHTML = groups.map(g => `<h2 class="sec" id="beds-${g.id}">${g.name} <span class="dim">(${g.clips.length})</span></h2>` + g.clips.map(c => `
+    <section class="card" id="bed-${c.id}"><div class="head"><h3>${c.title}</h3><span class="tags">${c.style} · ${c.bpm} BPM · ${c.seconds}s = ${c.cells.length} × 5 s · ${Math.round(c.unique_bars * 100)}% unique bars</span></div>
     <div class="small quote">♪ <i>${c.quote.title}</i> — ${c.quote.composer}, ${c.quote.year}</div>
     <div class="dim small">${c.desc} ${c.instruments}.</div>
     <img class="wave" style="height:70px" src="${v(c.png)}" alt=""><audio controls preload="none" src="${v(c.file)}"></audio>
     <div class="cells">${c.cells.map(x => `<button class="cell ${x.role}" data-s="${x.start}" title="${x.label}"><b>${x.start}–${x.end}s</b> ${x.role}<br><span>${x.label}</span></button>`).join("")}</div>
-    <div class="small"><a href="${v(c.file)}" download>wav</a> · <a href="${v(c.midi)}" download>mid</a></div></section>`).join("");
+    <div class="small"><a href="${v(c.file)}" download>wav</a> · <a href="${v(c.midi)}" download>mid</a></div></section>`).join("")).join("");
   document.querySelectorAll("#bed-list section").forEach(sec => {
     const a = sec.querySelector("audio");
     let stopAt = null;

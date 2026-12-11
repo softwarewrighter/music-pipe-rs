@@ -91,6 +91,15 @@ before the next downbeat returns at full level (`lull_db` per cell in the
 catalog). Build just these with
 `.venv/bin/python examples/video-beds.py hero grenadiers tyne gow`.
 
+Fifteen more lull clips, 30 s each, are in `examples/genre_beds.py` (melody,
+chords, leads and accompaniment layers per cell; loaded by video-beds.py):
+
+| genre | clips (build name) |
+|---|---|
+| classical (public domain, by hand) | canon-garden (canon), largo-home (largo), spring-court (spring), jesu-joy (jesu), slow-satie (gymnopedie), first-light (morning) |
+| jazz (original) | blue-lamp (swing), harbor-bossa (bossa), window-waltz (waltz), rain-on-neon (noir), odd-hours (five) |
+| new age (original) | still-water (stillwater), morning-harp (harp), aurora (aurora), kalimba-path (kalimba) |
+
 Output: `work/video-beds/<clip>.wav` `.mid` `.png` and `catalog.json` (cell
 start/end, role, description and loudness per cell).
 
