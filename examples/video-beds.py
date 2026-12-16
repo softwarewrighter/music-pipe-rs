@@ -659,6 +659,12 @@ _gb = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_gb)
 CLIPS.update(_gb.clips(sys.modules[__name__]))
 
+# 10 holiday clips on public-domain Christmas melodies (examples/holiday_beds.py)
+_spec = importlib.util.spec_from_file_location("holiday_beds", HERE / "holiday_beds.py")
+_hb = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_hb)
+CLIPS.update(_hb.clips(sys.modules[__name__], _gb))
+
 
 # --------------------------------------------------------------------------
 # build

@@ -32,7 +32,7 @@ h2.sec, section.card { scroll-margin-top: 52px; }
 </style></head><body><main>
 <h1>music-pipe-rs — all previews</h1>
 <p class="dim small">Everything generated so far, all on one page. Regenerate with <code>.venv/bin/python examples/compose-upbeat.py</code>, <code>.venv/bin/python examples/game-music.py</code> and <code>.venv/bin/python examples/video-beds.py</code>; serve <code>work/</code> with basic-http-server (see docs/generated-music.md).</p>
-<nav><a href="#toc">Contents</a><a href="#video">Video backgrounds</a><a href="#game">Game background music</a><a href="#beds">Slide beds</a><a href="#beds-classical">New: Classical</a><a href="#beds-jazz">New: Jazz</a><a href="#beds-newage">New: New age</a><a href="game-music/catalog.json">catalog.json</a></nav>
+<nav><a href="#toc">Contents</a><a href="#video">Video backgrounds</a><a href="#game">Game background music</a><a href="#beds">Slide beds</a><a href="#beds-holiday">Holiday</a><a href="#beds-classical">Classical</a><a href="#beds-jazz">Jazz</a><a href="#beds-newage">New age</a><a href="game-music/catalog.json">catalog.json</a></nav>
 
 <section class="card toc" id="toc">
  <div class="tocgrid">
@@ -95,7 +95,7 @@ for (const [id, names] of Object.entries(up)) for (const name of names) {
 }
 fetch(`video-beds/catalog.json?ts=${ts}`).then(r => r.json()).then(cat => {
   const v = f => `video-beds/${f}?ts=${ts}`;
-  const G = [["classical", "Classical", /^Classical/], ["jazz", "Jazz", /^Jazz/], ["newage", "New age", /^New age/], ["lull", "Other beds with lulls", null], ["other", "Earlier beds (no lulls)", null]];
+  const G = [["holiday", "Holiday", /^Holiday/], ["classical", "Classical", /^Classical/], ["jazz", "Jazz", /^Jazz/], ["newage", "New age", /^New age/], ["lull", "Other beds with lulls", null], ["other", "Earlier beds (no lulls)", null]];
   const groupOf = c => (G.find(g => g[2] && g[2].test(c.style) && c.lull_seconds) || [c.lull_seconds ? "lull" : "other"])[0];
   const groups = G.map(([id, name, re]) => ({id, name, isNew: !!re, clips: cat.clips.filter(c => groupOf(c) === id)})).filter(g => g.clips.length);
   document.getElementById("toc-beds").innerHTML = groups.map(g => `<li><a href="#beds-${g.id}"><b>${g.name}</b></a>${g.isNew ? ' <span class="new">new</span>' : ""}<ul>` + g.clips.map(c =>

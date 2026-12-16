@@ -100,6 +100,23 @@ chords, leads and accompaniment layers per cell; loaded by video-beds.py):
 | jazz (original) | blue-lamp (swing), harbor-bossa (bossa), window-waltz (waltz), rain-on-neon (noir), odd-hours (five) |
 | new age (original) | still-water (stillwater), morning-harp (harp), aurora (aurora), kalimba-path (kalimba) |
 
+Ten holiday lull clips, 30 s each, are in `examples/holiday_beds.py` (same
+format, built with genre_beds' `mk()`). Every melody is public domain; the
+arrangements, harmonies and linking phrases are ours, and no lyrics are used:
+
+| clip (build name) | style | melody |
+|---|---|---|
+| silent-snow (silentnight) | new-age piano | Silent Night (Gruber, 1818) |
+| evergreen-box (tannenbaum) | new-age music box | O Tannenbaum (German traditional) |
+| bell-carol (bells) | new-age bells | Shchedryk, the Carol of the Bells tune (Leontovych, 1916; he died 1921) |
+| sleigh-swing (jingle) | jazz swing, sleigh bells | Jingle Bells (Pierpont, 1857) |
+| merry-waltz (merry) | jazz waltz | We Wish You a Merry Christmas (English traditional) |
+| comfort-and-joy (godrest) | minor-key cool jazz | God Rest Ye Merry, Gentlemen (English traditional) |
+| holly-concerto (deck) | baroque | Deck the Halls / Nos Galan (Welsh traditional) |
+| joy-brass (joy) | brass, organ, choir | Joy to the World / Antioch (Lowell Mason, 1839) |
+| herald-choir (hark) | choral | Hark! The Herald Angels Sing (Mendelssohn, 1840) |
+| winter-greensleeves (greensleeves) | renaissance | Greensleeves / What Child Is This (English traditional) |
+
 Output: `work/video-beds/<clip>.wav` `.mid` `.png` and `catalog.json` (cell
 start/end, role, description and loudness per cell).
 
