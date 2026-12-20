@@ -43,30 +43,50 @@ function wordOf(k) {
 }
 
 // ---------------------------------------------------------------- audio
-// 84 recorded piano notes, MIDI 24 (C1) to 107 (B7): a chord is its notes
+// 88 recorded piano notes, MIDI 21 (A0) to 108 (C8): a chord is its notes
 // started together, at the pitches the keyboard or the voice leading chose.
+// Each note is evened out to the same peak as it loads, and everything goes
+// through a limiter, so a chord is loud but never clips.
 const noteName = (m) => NAMES[m % 12] + (Math.floor(m / 12) - 1);
-let ctx = null, buffers = new Map(), voices = [], loading = null;
+let ctx = null, out = null, buffers = new Map(), norm = new Map(), voices = [], loading = null;
 function audio() {
-  if (!ctx) ctx = new AudioContext();
+  if (!ctx) {
+    ctx = new AudioContext();
+    const lim = ctx.createDynamicsCompressor();
+    lim.threshold.value = -10; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = 0.003; lim.release.value = 0.25;
+    out = ctx.createGain(); out.gain.value = 1.0;
+    out.connect(lim).connect(ctx.destination);
+  }
   if (ctx.state === "suspended") ctx.resume();
   if (!loading) {
-    loading = Promise.all([...Array(84).keys()].map(async (k) => {
-      const data = await (await fetch(`notes/${24 + k}.mp3`)).arrayBuffer();
-      buffers.set(24 + k, await ctx.decodeAudioData(data));
-    }));
+    loading = Promise.allSettled([...Array(88).keys()].map(async (k) => {
+      const m = 21 + k, data = await (await fetch(`notes/${m}.mp3?ts=${VERSION}`)).arrayBuffer();
+      const buf = await ctx.decodeAudioData(data);
+      let peak = 1e-4;
+      for (let c = 0; c < buf.numberOfChannels; c++) for (const x of buf.getChannelData(c)) peak = Math.max(peak, Math.abs(x));
+      buffers.set(m, buf); norm.set(m, 0.7 / peak);
+    })).then((r) => {                           // a note that failed is skipped, not the whole sound
+      const bad = r.filter((x) => x.status === "rejected").length;
+      if (bad) { console.error(`${bad} piano notes failed to load`, r.find((x) => x.reason)?.reason); sayAudio(`${bad} notes failed to load: reload the page`); }
+    });
   }
   return loading;
 }
+function sayAudio(text) { const el = $("audio"); if (el) el.textContent = text; }
+// Browsers keep a page silent until a click unlocks it: unlock on the first one,
+// anywhere on the page, and say so when it is still locked.
+for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, () => { audio(); }, { capture: true });
 async function sound(pitches) {
   await audio();
+  if (ctx.state !== "running") { sayAudio("Sound is off: click the page to turn it on."); try { await ctx.resume(); } catch {} }
+  sayAudio(ctx.state === "running" ? "" : "Sound is off: click the page to turn it on.");
   const now = ctx.currentTime;
   for (const v of voices) { v.g.gain.setTargetAtTime(0, now, 0.07); v.s.stop(now + 0.5); }
   voices = pitches.filter((m) => buffers.has(m)).map((m) => {
     const s = ctx.createBufferSource(), g = ctx.createGain();
     s.buffer = buffers.get(m);
-    s.connect(g).connect(ctx.destination);
-    g.gain.value = 0.34;
+    s.connect(g).connect(out);
+    g.gain.value = norm.get(m) * 0.55;
     s.start(now);
     return { s, g };
   });
@@ -79,7 +99,7 @@ async function sound(pitches) {
 function play(id, pitches = null, t = null) {
   const prev = state.current;
   if (!pitches) {
-    const last = state.pitches.length === 3 ? state.pitches : [55, 60, 64];
+    const last = state.pitches.length === 3 ? state.pitches : [62, 66, 69];   // start above middle C: the chord copies are 2 octaves apart, C3 is too low for laptop speakers
     const nr = query(`near ${id} ${last.join(" ")}`).near;
     t = nr[0]; pitches = nr.slice(1);
   }
@@ -522,7 +542,21 @@ function playPreset() {
 }
 
 // ---------------------------------------------------------------- start
+// GitHub Pages lets a browser keep the page for 10 minutes: when the live page
+// names a newer script than this one, offer a reload.
+async function checkVersion() {
+  try {
+    const html = await (await fetch(`./?v=${Date.now()}`, { cache: "no-store" })).text();
+    const live = (html.match(/tonnetz\.js\?ts=(\d+)/) || [])[1];
+    if (live && Number(live) > Number(VERSION)) {
+      $("newer").innerHTML = 'A newer version of this page is out. <a href="#" id="reloadNow">Reload</a>';
+      $("reloadNow").onclick = (e) => { e.preventDefault(); location.reload(); };
+      $("newer").hidden = false;
+    }
+  } catch {}
+}
 async function main() {
+  checkVersion();
   try {
     await init({ module_or_path: `./live/tonnetz_live_bg.wasm?ts=${VERSION}` });
     const hello = start();
