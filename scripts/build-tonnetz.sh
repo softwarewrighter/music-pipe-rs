@@ -38,3 +38,4 @@ if [[ -n "$opt" ]]; then
     -o ../pages/tonnetz/live/tonnetz_live_bg.wasm ../pages/tonnetz/live/tonnetz_live_bg.wasm
 fi
 echo "live: $(wc -c < ../pages/tonnetz/live/tonnetz_live_bg.wasm | tr -d ' ') bytes of WebAssembly (X_eTaL $(git -C ../../X_eTaL rev-parse --short HEAD))"
+bash "$(dirname "$0")/stamp-tonnetz.sh"

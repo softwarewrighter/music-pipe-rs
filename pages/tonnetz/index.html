@@ -39,6 +39,9 @@
   dialog::backdrop { background:rgba(5,7,12,0.7); }
   dialog h2 { margin:0 0 8px; font-size:18px; }
   dialog a { color:#9cc1ff; }
+  footer.std { margin:0 20px 20px; padding-top:12px; border-top:1px solid #2a3142; max-width:none; }
+  footer .sep { margin:0 6px; }
+  footer a { color:#9cc1ff; }
   footer { padding:0 20px 20px; color:var(--dim); font-size:13px; max-width:1100px; }
   footer code { color:var(--ink); }
   #status { color:var(--dim); font-size:13px; }
@@ -124,11 +127,18 @@
   program in <a href="https://github.com/softwarewrighter/X_eTaL" style="color:#9cc1ff">X_eTaL</a>, an APL-family
   array language, running in your browser as WebAssembly: <code>live/tonnetz.xtl</code> in the
   <a href="https://github.com/softwarewrighter/music-pipe-rs" style="color:#9cc1ff">music-pipe-rs</a> repository.
-  It also chooses how each chord is voiced: a progression or a P/L/R step moves to the nearest inversion, with the root in
-  the bass, so each step moves as few notes as it can (one, for P, L and R). The keyboard plays each triangle at its own
-  pitches, so the copies of a chord sound in different octaves. This page only draws the answers (with Three.js) and plays
+  It also chooses how each chord is voiced: a progression or a P/L/R step moves to the nearest copy of the next chord on the
+  torus, with the root added in the bass, so each step moves as few notes as it can (one, for P, L and R). The keyboard plays
+  each triangle at its own pitches, so the copies of a chord sound in different octaves. This page only draws the answers (with Three.js) and plays
   piano notes that were recorded ahead of time with the music-pipe-rs stages (<code>seq | to-midi</code>) and FluidSynth. Keys: <kbd>P</kbd> <kbd>L</kbd> <kbd>R</kbd>
   transform the current chord, <kbd>Space</kbd> plays or stops the progression.</p>
+</footer>
+<footer class="std">
+  <span>Copyright (c) 2026 Michael A Wright</span><span class="sep">&middot;</span>
+  <span><a href="https://github.com/softwarewrighter/music-pipe-rs/blob/main/LICENSE">MIT License</a></span><span class="sep">&middot;</span>
+  <a href="https://github.com/softwarewrighter/music-pipe-rs">GitHub</a><span class="sep">&middot;</span>
+  <span>X_eTaL <a href="https://github.com/softwarewrighter/X_eTaL/commit/d611a74eae19273a505eb1bf40e6769c4e2b6550">d611a74</a></span><span class="sep">&middot;</span>
+  <span class="build" data-sha="94a85ce">build(max 94a85ce 20261220T1111)</span>
 </footer>
 <script type="module" src="tonnetz.js?ts=15"></script>
 </body>
