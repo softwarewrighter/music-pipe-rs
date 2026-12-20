@@ -159,3 +159,29 @@ basic-http-server -a 127.0.0.1:9431 work &
 basic-http-server -a "[::1]:9431" work &
 open http://localhost:9431/
 ```
+
+## Tonnetz live demo
+
+`pages/tonnetz/` (online at https://softwarewrighter.github.io/music-pipe-rs/tonnetz/)
+has a flat, endlessly scrolling Tonnetz you play by clicking triangles (or
+pressing P, L and R), and a 3D torus that lights up the chords of a
+progression as it plays (presets, or your own, such as `C Am F G` or
+`C LPLPLP`).
+
+- `live/tonnetz.xtl`: the music theory, in X_eTaL (lattice and its pitches, triads, P/L/R,
+  voice leading, the shortest P/L/R word between two chords, the torus mesh), compiled to
+  WebAssembly with the X_eTaL interpreter by `scripts/build-tonnetz.sh`
+  (needs the sibling checkout `../X_eTaL`; writes `pages/tonnetz/live/`).
+  `cd live && printf 'triad 0\nwalk 0 2 1 2 1 2 1\nend\n' | cargo run --release`
+  runs the same program natively.
+- `examples/tonnetz-notes.py`: the 48 piano notes (C2 to B5) the page builds
+  its chords from (`seq | to-midi`, FluidSynth, ffmpeg), written to
+  `pages/tonnetz/notes/`. The keyboard plays each triangle at its own pitches
+  (a row up is a minor third higher), and progressions are voice-led by
+  `voice` in tonnetz.xtl (nearest inversion, root in the bass):
+
+```bash
+.venv/bin/python examples/tonnetz-notes.py
+scripts/build-tonnetz.sh
+basic-http-server -a 127.0.0.1:8765 pages    # then open http://127.0.0.1:8765/tonnetz/
+```

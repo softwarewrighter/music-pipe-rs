@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<title>Tonnetz: a chord keyboard and a torus</title>
+<style>
+  :root { --bg:#0f1117; --panel:#171a23; --ink:#e7e9ee; --dim:#9aa1b2; --line:#2a2f3d; --maj:#f2a65a; --min:#6aa9e9; --hot:#ffe066; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; }
+  header { padding:14px 20px 4px; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  header p { margin:0; color:var(--dim); max-width:1100px; }
+  main { display:grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap:14px; padding:14px 20px; }
+  @media (max-width: 980px) { main { grid-template-columns: 1fr; } }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 12px; min-width:0; }
+  .panel h2 { font-size:15px; margin:0 0 6px; display:flex; justify-content:space-between; gap:8px; align-items:baseline; }
+  .panel h2 span { color:var(--dim); font-weight:400; font-size:13px; }
+  canvas { display:block; width:100%; height:460px; border-radius:8px; background:#0b0d12; touch-action:none; }
+  #flat { cursor:pointer; }
+  #torus { cursor:grab; }
+  .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:10px; }
+  button, select, input[type=text] { background:#232838; color:var(--ink); border:1px solid #384056; border-radius:6px; padding:6px 10px; font:inherit; }
+  button:hover { border-color:#5a6588; cursor:pointer; }
+  button.on { background:#3a4467; border-color:#7d8bc0; }
+  input[type=text] { min-width:260px; flex:1; }
+  #now { font-size:22px; font-weight:600; min-width:7ch; }
+  #notes, .dim { color:var(--dim); }
+  #trail { margin-top:8px; color:var(--dim); font-size:13px; min-height:2.6em; word-break:break-word; }
+  #trail b { color:var(--ink); font-weight:600; }
+  #trail i { color:var(--hot); font-style:normal; }
+  .legend { display:flex; gap:14px; flex-wrap:wrap; font-size:13px; color:var(--dim); margin-top:8px; }
+  .sw { display:inline-block; width:12px; height:12px; border-radius:2px; vertical-align:-1px; margin-right:4px; }
+  footer { padding:0 20px 20px; color:var(--dim); font-size:13px; max-width:1100px; }
+  footer code { color:var(--ink); }
+  #status { color:var(--dim); font-size:13px; }
+  kbd { border:1px solid #444c63; border-bottom-width:2px; border-radius:4px; padding:0 5px; font-size:12px; }
+</style>
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js" } }</script>
+</head>
+<body>
+<header>
+  <h1>Tonnetz: a chord keyboard and a torus</h1>
+  <p>Euler's tone network in 12-tone equal temperament. Every point is a pitch class and every triangle a triad:
+  major triads point down (&nabla;), minor triads point up (&Delta;). Neighbouring triangles share two notes,
+  so moving across an edge is the smoothest possible chord change: <b>P</b> (parallel, C&harr;Cm), <b>L</b>
+  (leading-tone, C&harr;Em) and <b>R</b> (relative, C&harr;Am). Glue the plane's repeating edges together and it
+  becomes a torus. <span id="status">Starting X_eTaL&hellip;</span></p>
+</header>
+<main>
+  <section class="panel">
+    <h2>Flat Tonnetz keyboard <span>click a triangle to play it &middot; drag to scroll &middot; each row up is a minor third higher (small numbers: octave)</span></h2>
+    <canvas id="flat"></canvas>
+    <div class="bar">
+      <span id="now">&ndash;</span><span id="notes"></span>
+      <button data-t="1" title="Parallel: keep root and fifth (key P)">P</button>
+      <button data-t="2" title="Leading-tone exchange: keep the third and fifth (key L)">L</button>
+      <button data-t="3" title="Relative: keep the root and third (key R)">R</button>
+    </div>
+    <div class="legend">
+      <span>&rarr; right: perfect fifth (+7)</span><span>&nearr; up-right: minor third (+3)</span><span>&searr; down-right: major third (+4)</span>
+      <span><i class="sw" style="background:var(--maj)"></i>major &nabla;</span><span><i class="sw" style="background:var(--min)"></i>minor &Delta;</span>
+    </div>
+  </section>
+  <section class="panel">
+    <h2>The Tonnetz torus <span>drag to turn &middot; wheel to zoom</span></h2>
+    <canvas id="torus"></canvas>
+    <div class="bar">
+      <select id="preset"></select>
+      <button id="play">&#9654; Play</button>
+      <label class="dim">tempo <input id="tempo" type="range" min="40" max="160" value="80"> <span id="bpm">80</span> chords/min</label>
+      <label class="dim"><input id="loop" type="checkbox"> loop</label>
+    </div>
+    <div class="bar"><input id="custom" type="text" placeholder="your own progression, e.g. C Am F G or C LPLPLP" spellcheck="false"><button id="playCustom">Play mine</button></div>
+    <div class="legend"><span>around the ring: minor thirds (4 steps)</span><span>around the tube: major thirds (3 steps)</span><span>each square: one major and one minor triad, 24 in all</span></div>
+  </section>
+</main>
+<section class="panel" style="margin:0 20px 14px">
+  <h2>Path <span>each step and the shortest P/L/R word that makes it</span></h2>
+  <div id="trail">Play a chord or a progression.</div>
+</section>
+<footer>
+  <p>The music theory (the lattice, triads, P/L/R, the shortest word between two chords and the torus mesh) is a
+  program in <a href="https://github.com/softwarewrighter/X_eTaL" style="color:#9cc1ff">X_eTaL</a>, an APL-family
+  array language, running in your browser as WebAssembly: <code>live/tonnetz.xtl</code> in the
+  <a href="https://github.com/softwarewrighter/music-pipe-rs" style="color:#9cc1ff">music-pipe-rs</a> repository.
+  It also chooses how each chord is voiced: a progression or a P/L/R step moves to the nearest inversion, with the root in
+  the bass, so each step moves as few notes as it can (one, for P, L and R). The keyboard plays each triangle at its own
+  pitches, so the copies of a chord sound in different octaves. This page only draws the answers (with Three.js) and plays
+  piano notes that were recorded ahead of time with the music-pipe-rs stages (<code>seq | to-midi</code>) and FluidSynth. Keys: <kbd>P</kbd> <kbd>L</kbd> <kbd>R</kbd>
+  transform the current chord, <kbd>Space</kbd> plays or stops the progression.</p>
+</footer>
+<script type="module" src="tonnetz.js?ts=6"></script>
+</body>
+</html>

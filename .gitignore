@@ -82,3 +82,8 @@ Thumbs.db
 # Python
 .venv/
 __pycache__/
+
+# Tonnetz live demo (live/): its own Cargo build
+/live/target/
+!/live/Cargo.lock
+!/pages/tonnetz/notes/*.mp3

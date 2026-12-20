@@ -1,0 +1,6 @@
+# The Rust X_eTaL (../../X_eTaL/rust-toolchain.toml) is built with.
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]
+targets = ["wasm32-unknown-unknown"]
+profile = "minimal"

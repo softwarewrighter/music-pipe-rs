@@ -1,0 +1,32 @@
+# The Tonnetz demo's music theory (pages/tonnetz/): live/tonnetz.xtl run by
+# X_eTaL compiled to WebAssembly. Builds against the sibling checkout
+# ../../X_eTaL (read, never changed from here); see scripts/build-tonnetz.sh.
+[package]
+name = "tonnetz-live"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "tonnetz-live"
+path = "src/main.rs"
+
+[dependencies]
+xetal-play = { path = "../../X_eTaL/components/web/crates/xetal-play" }
+xetal-store = { path = "../../X_eTaL/components/base/crates/xetal-store" }
+xetal-macro = { path = "../../X_eTaL/components/macro/crates/xetal-macro" }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "0.2"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+
+# Its own workspace: not part of music-pipe-rs's.
+[workspace]
