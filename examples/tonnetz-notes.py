@@ -2,7 +2,7 @@
 
 The page sounds each chord at its real pitches (the keyboard's by position,
 the progressions voice-led by live/tonnetz.xtl), so it needs every note,
-not 24 fixed chords: MIDI 36 (C2) to 83 (B5), each seq | to-midi |
+not 24 fixed chords: MIDI 24 (C1) to 107 (B7), each seq | to-midi |
 fluidsynth (GeneralUser GS) | ffmpeg (trim, fade). Every note gets the
 same gain, so chords made of them keep the piano's own balance.
 Output: <out>/<midi>.mp3.
@@ -47,9 +47,9 @@ def render(m, tmp):
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as t:
-        for m in range(36, 84):
+        for m in range(24, 108):
             render(m, Path(t))
-    print(f"{OUT}: 48 notes, {name(36)} to {name(83)}")
+    print(f"{OUT}: 84 notes, {name(24)} to {name(107)}")
 
 
 if __name__ == "__main__":

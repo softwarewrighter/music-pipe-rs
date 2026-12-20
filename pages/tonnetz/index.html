@@ -21,6 +21,7 @@
   .panel h2 span { color:var(--dim); font-weight:400; font-size:13px; }
   canvas { display:block; width:100%; height:460px; border-radius:8px; background:#0b0d12; touch-action:none; }
   #flat { cursor:pointer; }
+  #piano { height:74px; margin-top:10px; background:#0b0d12; }
   #torus { cursor:grab; }
   .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:10px; }
   button, select, input[type=text] { background:#232838; color:var(--ink); border:1px solid #384056; border-radius:6px; padding:6px 10px; font:inherit; }
@@ -34,6 +35,10 @@
   #trail i { color:var(--hot); font-style:normal; }
   .legend { display:flex; gap:14px; flex-wrap:wrap; font-size:13px; color:var(--dim); margin-top:8px; }
   .sw { display:inline-block; width:12px; height:12px; border-radius:2px; vertical-align:-1px; margin-right:4px; }
+  dialog { background:#171a23; color:var(--ink); border:1px solid #384056; border-radius:10px; max-width:760px; padding:18px 22px; line-height:1.5; }
+  dialog::backdrop { background:rgba(5,7,12,0.7); }
+  dialog h2 { margin:0 0 8px; font-size:18px; }
+  dialog a { color:#9cc1ff; }
   footer { padding:0 20px 20px; color:var(--dim); font-size:13px; max-width:1100px; }
   footer code { color:var(--ink); }
   #status { color:var(--dim); font-size:13px; }
@@ -43,16 +48,16 @@
 </head>
 <body>
 <header>
-  <h1>Tonnetz: a chord keyboard and a torus</h1>
+  <h1>Tonnetz: a chord keyboard and a torus <button id="aboutBtn" style="font-size:13px;margin-left:10px;vertical-align:3px">About &amp; history</button></h1>
   <p>Euler's tone network in 12-tone equal temperament. Every point is a pitch class and every triangle a triad:
   major triads point down (&nabla;), minor triads point up (&Delta;). Neighbouring triangles share two notes,
   so moving across an edge is the smoothest possible chord change: <b>P</b> (parallel, C&harr;Cm), <b>L</b>
   (leading-tone, C&harr;Em) and <b>R</b> (relative, C&harr;Am). Glue the plane's repeating edges together and it
-  becomes a torus. <span id="status">Starting X_eTaL&hellip;</span></p>
+  becomes a torus: here the keyboard itself, glued up, so the pitch rises as you go the long way round. <span id="status">Starting X_eTaL&hellip;</span></p>
 </header>
 <main>
   <section class="panel">
-    <h2>Flat Tonnetz keyboard <span>click a triangle to play it &middot; drag to scroll &middot; each row up is a minor third higher (small numbers: octave)</span></h2>
+    <h2>Flat Tonnetz keyboard <span>click a triangle to play it &middot; drag to scroll &middot; pitch rises to the right, a fifth a column, like a piano (small numbers: octave)</span></h2>
     <canvas id="flat"></canvas>
     <div class="bar">
       <span id="now">&ndash;</span><span id="notes"></span>
@@ -60,28 +65,60 @@
       <button data-t="2" title="Leading-tone exchange: keep the third and fifth (key L)">L</button>
       <button data-t="3" title="Relative: keep the root and third (key R)">R</button>
     </div>
+    <canvas id="piano" title="the 88 keys: the notes of each chord light up as it plays"></canvas>
     <div class="legend">
       <span>&rarr; right: perfect fifth (+7)</span><span>&nearr; up-right: minor third (+3)</span><span>&searr; down-right: major third (+4)</span>
       <span><i class="sw" style="background:var(--maj)"></i>major &nabla;</span><span><i class="sw" style="background:var(--min)"></i>minor &Delta;</span>
     </div>
   </section>
   <section class="panel">
-    <h2>The Tonnetz torus <span>drag to turn &middot; wheel to zoom</span></h2>
+    <h2>The Tonnetz torus <button id="spin" style="font-size:12px;margin-left:8px">&#8635; Spinning</button> <span>click it: spin, follow the chords, or keep still &middot; drag to turn &middot; wheel to zoom</span></h2>
     <canvas id="torus"></canvas>
     <div class="bar">
       <select id="preset"></select>
       <button id="play">&#9654; Play</button>
-      <label class="dim">tempo <input id="tempo" type="range" min="40" max="160" value="80"> <span id="bpm">80</span> chords/min</label>
+      <label class="dim">tempo <input id="tempo" type="range" min="40" max="160" value="80"> <span id="bpm">80</span> beats/min</label>
       <label class="dim"><input id="loop" type="checkbox"> loop</label>
+      <label class="dim">torus labels <select id="labels"><option value="playing" selected>the chord playing</option><option value="all">all notes</option><option value="none">none</option></select></label>
     </div>
-    <div class="bar"><input id="custom" type="text" placeholder="your own progression, e.g. C Am F G or C LPLPLP" spellcheck="false"><button id="playCustom">Play mine</button></div>
-    <div class="legend"><span>around the ring: minor thirds (4 steps)</span><span>around the tube: major thirds (3 steps)</span><span>each square: one major and one minor triad, 24 in all</span></div>
+    <div class="bar"><input id="custom" type="text" placeholder="your own progression, e.g. C Am F G, C:2 G:2 Am F, or C LPLPLP" spellcheck="false"><button id="playCustom">Play mine</button></div>
+    <div class="legend"><span>the long way round: the keyboard's 12 columns, a fifth a step, A0 to B7 (the octaves rising)</span><span>around the tube, through the hole: its 4 rows, a minor third a step</span><span>96 chord triangles: every chord 4 times, in 4 octaves</span></div>
   </section>
 </main>
 <section class="panel" style="margin:0 20px 14px">
   <h2>Path <span>each step and the shortest P/L/R word that makes it</span></h2>
   <div id="trail">Play a chord or a progression.</div>
 </section>
+<dialog id="about">
+  <h2>About the Tonnetz</h2>
+  <p><b>1739, Leonhard Euler.</b> In his <i>Tentamen novae theoriae musicae</i> Euler drew a small table of notes, the
+  <i>speculum musicum</i>, with perfect fifths one way and major thirds the other, so that the notes of a major or minor
+  triad sit side by side. His notes were in just intonation (pure 3:2 and 5:4 ratios), and those never return to their
+  starting pitch, so his network could go on without end.</p>
+  <p><b>1866, Arthur von Oettingen; 1880s&ndash;1910s, Hugo Riemann.</b> Oettingen's <i>Harmoniesystem in dualer
+  Entwickelung</i> laid the network out again to explain how chords relate, and Riemann made it the centre of his theory of
+  harmony, with major and minor as mirror images of each other. The name <i>Tonnetz</i>, "tone network", comes from this
+  German tradition. Riemann also named the moves between neighbouring chords, among them the parallel (C to C minor),
+  the relative (C to A minor) and the leading-tone change (C to E minor).</p>
+  <p><b>1987&ndash;1998: neo-Riemannian theory.</b> David Lewin's <i>Generalized Musical Intervals and Transformations</i>
+  (1987) treated those moves as operations, P, L and R, that can be combined and counted. Richard Cohn used them to explain
+  chromatic music that functional harmony struggles with (Wagner, Liszt, Brahms, and later film scores): cycles such as
+  L P L P L P (hexatonic, six chords) and P R P R (octatonic) that keep two notes and move one. Brian Hyer and others
+  called this neo-Riemannian theory. In equal temperament, with enharmonic notes the same (F# = Gb) and octaves folded
+  together, the plane repeats every 12 notes, and its edges glue into a <b>torus</b>: Douthett and Steinbach (1998) drew
+  its dual as the "chicken-wire torus" of the 24 triads.</p>
+  <p><b>Since: geometry of music.</b> Dmitri Tymoczko (<i>A Geometry of Music</i>, 2011) and others placed the Tonnetz inside
+  larger spaces of chords (orbifolds), where seventh chords and voice leadings of any size have a shape too.</p>
+  <p><b>This page.</b> The flat keyboard is the Tonnetz with real pitches, rising to the right like a piano's: each column a
+  fifth higher, so twelve columns span A0 to B7, nearly the 88 keys, and each of four rows a minor third higher. Copies of a
+  chord sound in different octaves. The torus is that keyboard glued up: the twelve columns the long way round, so the pitch
+  rises all the way round to the one seam where B7 meets A0, and the four rows around the tube, through the hole. Progressions move to the nearest copy of the
+  next chord, so a P, L or R step lights the next triangle and moves one note. The theory runs in your browser as an
+  <a href="https://github.com/softwarewrighter/X_eTaL">X_eTaL</a> program compiled to WebAssembly
+  (<code>live/tonnetz.xtl</code> in <a href="https://github.com/softwarewrighter/music-pipe-rs">music-pipe-rs</a>); the
+  piano notes were rendered by the music-pipe-rs stages and FluidSynth.</p>
+  <p style="text-align:right;margin:0"><button id="aboutClose">Close</button></p>
+</dialog>
 <footer>
   <p>The music theory (the lattice, triads, P/L/R, the shortest word between two chords and the torus mesh) is a
   program in <a href="https://github.com/softwarewrighter/X_eTaL" style="color:#9cc1ff">X_eTaL</a>, an APL-family
@@ -93,6 +130,6 @@
   piano notes that were recorded ahead of time with the music-pipe-rs stages (<code>seq | to-midi</code>) and FluidSynth. Keys: <kbd>P</kbd> <kbd>L</kbd> <kbd>R</kbd>
   transform the current chord, <kbd>Space</kbd> plays or stops the progression.</p>
 </footer>
-<script type="module" src="tonnetz.js?ts=6"></script>
+<script type="module" src="tonnetz.js?ts=13"></script>
 </body>
 </html>

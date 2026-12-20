@@ -1,12 +1,15 @@
 // The Tonnetz page: draws what live/tonnetz.xtl (X_eTaL, as WebAssembly)
 // answers and plays the pre-rendered chords. No music theory lives here.
 import * as THREE from "three";
-import init, { start, ask } from "./live/tonnetz_live.js";
+// The program and its loader are fetched with the page's version, so a
+// cached copy of one is never run with a newer other (see index.html ?ts=).
+const VERSION = new URL(import.meta.url).searchParams.get("ts") || "0";
+const { default: init, start, ask } = await import(`./live/tonnetz_live.js?ts=${VERSION}`);
 
 const NAMES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
 const WORDS = ["P", "L", "R"];
 const $ = (id) => document.getElementById(id);
-const state = { ready: false, current: null, pitches: [], cell: null, history: [], playing: false, error: null };
+const state = { ready: false, current: null, pitches: [], cell: null, t: null, history: [], thist: [], playing: false, error: null };
 window.tonnetz = state;                       // for headless checks (state.check below)
 
 // ---------------------------------------------------------------- X_eTaL
@@ -40,7 +43,7 @@ function wordOf(k) {
 }
 
 // ---------------------------------------------------------------- audio
-// 48 recorded piano notes, MIDI 36 (C2) to 83 (B5): a chord is its notes
+// 84 recorded piano notes, MIDI 24 (C1) to 107 (B7): a chord is its notes
 // started together, at the pitches the keyboard or the voice leading chose.
 const noteName = (m) => NAMES[m % 12] + (Math.floor(m / 12) - 1);
 let ctx = null, buffers = new Map(), voices = [], loading = null;
@@ -48,9 +51,9 @@ function audio() {
   if (!ctx) ctx = new AudioContext();
   if (ctx.state === "suspended") ctx.resume();
   if (!loading) {
-    loading = Promise.all([...Array(48).keys()].map(async (k) => {
-      const data = await (await fetch(`notes/${36 + k}.mp3`)).arrayBuffer();
-      buffers.set(36 + k, await ctx.decodeAudioData(data));
+    loading = Promise.all([...Array(84).keys()].map(async (k) => {
+      const data = await (await fetch(`notes/${24 + k}.mp3`)).arrayBuffer();
+      buffers.set(24 + k, await ctx.decodeAudioData(data));
     }));
   }
   return loading;
@@ -70,30 +73,33 @@ async function sound(pitches) {
 }
 
 // ---------------------------------------------------------------- playing
-/** Play triad id. pitches: the keyboard's (that copy of the triangle);
- *  otherwise X_eTaL voices it nearest the last chord, root in the bass. */
-function play(id, pitches = null, cell = null) {
+/** Play triad id. From the keyboard: that triangle's pitches and its torus
+ *  triangle t; otherwise X_eTaL finds the torus triangle of id nearest the
+ *  last chord (one note moved for P, L, R) and puts the root in the bass. */
+function play(id, pitches = null, t = null) {
   const prev = state.current;
   if (!pitches) {
     const last = state.pitches.length === 3 ? state.pitches : [55, 60, 64];
-    pitches = query(`voice ${id} ${last.join(" ")}`).voice;
+    const nr = query(`near ${id} ${last.join(" ")}`).near;
+    t = nr[0]; pitches = nr.slice(1);
   }
   const upper = pitches.length === 4 ? pitches.slice(1) : pitches;
   state.current = id;
   state.pitches = [...upper].sort((a, b) => a - b);
   state.sounding = pitches;
-  state.cell = cell;
-  state.history.push(id);
-  if (state.history.length > 64) state.history.shift();
-  const t = triad(id);
+  state.t = t;
+  state.history.push(id); state.thist.push(t);
+  if (state.history.length > 64) { state.history.shift(); state.thist.shift(); }
+  const tr = triad(id);
   $("now").textContent = chordName(id);
-  $("notes").textContent = pitches.map(noteName).join(" · ") + (t.minor ? "   minor Δ" : "   major ∇");
+  $("notes").textContent = pitches.map(noteName).join(" · ") + (tr.minor ? "   minor Δ" : "   major ∇");
   let step = "";
   if (prev !== null) step = ` <i>${wordOf(query(`rel ${prev} ${id}`).rel[0])}</i> `;
   trail.push((trail.length ? step : "") + `<b>${chordName(id)}</b>`);
   if (trail.length > 40) trail.shift();
   $("trail").innerHTML = trail.join(" →");
   sound(pitches);
+  piano.press(pitches);
   flat.draw();
   torus.paint();
 }
@@ -104,7 +110,7 @@ function transform(t) { if (state.current !== null) play(triad(state.current)[WO
 const flat = (() => {
   const cv = $("flat"), g = cv.getContext("2d");
   const S = 62, H3 = (S * Math.sqrt(3)) / 2;
-  let ox = 0, oy = 0, w = 0, h = 0, grid = null, gridKey = "";
+  let ox = -(5.5 + 0.75) * S, oy = 1.5 * H3, w = 0, h = 0, grid = null, gridKey = "";
   function size() {
     const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1;
     w = r.width; h = r.height; cv.width = w * d; cv.height = h * d; g.setTransform(d, 0, 0, d, 0, 0);
@@ -127,17 +133,16 @@ const flat = (() => {
     g.beginPath(); g.moveTo(...pts[0]); g.lineTo(...pts[1]); g.lineTo(...pts[2]); g.closePath();
     g.fillStyle = fill; g.fill(); g.strokeStyle = stroke; g.lineWidth = 1; g.stroke();
   }
-  /** A triangle's three pitches: its top vertex as seen from its own row. */
+  /** A triangle's torus triangle and its three pitches, low to high (as the
+   *  torus voices it, so a triangle across a fold sounds close too). */
+  const triT = (G, i, j, up) => at(G, up ? G.tu : G.td, i, j);
   function triPitches(G, i, j, up) {
-    const vs = up ? [[i, j, 0], [i + 1, j, 0], [i, j + 1, 1]] : [[i + 1, j, 0], [i, j + 1, 1], [i + 1, j + 1, 1]];
-    return vs.map(([a, b, top]) => at(G, top ? G.lift : G.pitch, a, b)).sort((p, q) => p - q);
+    const t = triT(G, i, j, up), c = torusCells();
+    return [c.p1[t], c.p2[t], c.p3[t]].sort((p, q) => p - q);
   }
   function shade(id, G, i, j, up) {
     const cur = state.current, k = state.history.lastIndexOf(id), age = k < 0 ? 99 : state.history.length - 1 - k;
-    if (id === cur) {
-      const ps = triPitches(G, i, j, up), sp = state.pitches;
-      return ps.every((p, n) => p === sp[n]) ? "#ffe066" : "rgba(255,224,102,0.22)";
-    }
+    if (id === cur) return triT(G, i, j, up) === state.t ? "#ffe066" : "rgba(255,224,102,0.22)";
     const base = id & 1 ? [106, 169, 233] : [242, 166, 90];
     const a = age < 6 ? 0.62 - age * 0.08 : 0.16;
     return `rgba(${base[0]},${base[1]},${base[2]},${a})`;
@@ -150,13 +155,18 @@ const flat = (() => {
       tri([[X(i, j), Y(i, j)], [X(i + 1, j), Y(i + 1, j)], [X(i, j + 1), Y(i, j + 1)]], shade(at(G, G.up, i, j), G, i, j, true), "#2b3142");
       tri([[X(i + 1, j), Y(i + 1, j)], [X(i, j + 1), Y(i, j + 1)], [X(i + 1, j + 1), Y(i + 1, j + 1)]], shade(at(G, G.down, i, j), G, i, j, false), "#2b3142");
     }
-    const notes = state.current === null ? [] : triad(state.current).notes, sounding = state.sounding || [];
+    const notes = state.current === null ? [] : triad(state.current).notes, lit = new Set();
+    // the corners of every copy of the torus triangle that is sounding
+    for (let j = G.j0; j < G.j0 + G.r - 1; j++) for (let i = G.i0; i < G.i0 + G.c - 1; i++) {
+      if (triT(G, i, j, true) === state.t) [[i, j], [i + 1, j], [i, j + 1]].forEach(([a, b]) => lit.add(`${a},${b}`));
+      if (triT(G, i, j, false) === state.t) [[i + 1, j], [i, j + 1], [i + 1, j + 1]].forEach(([a, b]) => lit.add(`${a},${b}`));
+    }
     g.textAlign = "center"; g.textBaseline = "middle";
     for (let j = G.j0; j < G.j0 + G.r; j++) for (let i = G.i0; i < G.i0 + G.c; i++) {
       const x = X(i, j), y = Y(i, j);
       if (x < -S || x > w + S || y < -S || y > h + S) continue;
       const pc = at(G, G.pc, i, j), m = at(G, G.pitch, i, j);
-      const on = (sounding.includes(m) || sounding.includes(at(G, G.lift, i, j))) && notes.includes(pc), near = !on && notes.includes(pc);
+      const on = lit.has(`${i},${j}`), near = !on && notes.includes(pc);
       g.beginPath(); g.arc(x, y, 16, 0, 2 * Math.PI);
       g.fillStyle = on ? "#ffe066" : "#1d2130"; g.fill();
       g.strokeStyle = on ? "#fff3b0" : near ? "#c9b25a" : "#4a5370"; g.lineWidth = near ? 2.5 : 1.5; g.stroke();
@@ -170,8 +180,7 @@ const flat = (() => {
     const G = fetchGrid();
     const jf = (h / 2 + oy - y) / H3, if_ = (x - w / 2 - ox) / S - jf / 2;
     const i = Math.floor(if_), j = Math.floor(jf), fi = if_ - i, fj = jf - j, up = fi + fj < 1;
-    const pitches = triPitches(G, i, j, up);
-    return { id: at(G, up ? G.up : G.down, i, j), pitches, cell: { i, j, up } };
+    return { id: at(G, up ? G.up : G.down, i, j), pitches: triPitches(G, i, j, up), t: triT(G, i, j, up) };
   }
   let drag = null;
   cv.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY, ox, oy, moved: false }; cv.setPointerCapture(e.pointerId); });
@@ -181,128 +190,202 @@ const flat = (() => {
     if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
     if (drag.moved) { ox = drag.ox + dx; oy = drag.oy + dy; draw(); }
   });
-  cv.addEventListener("pointerup", (e) => {
-    if (drag && !drag.moved) { const r = cv.getBoundingClientRect(); stopProgression(); const p = pick(e.clientX - r.left, e.clientY - r.top); play(p.id, p.pitches, p.cell); }
-    drag = null;
-  });
+  const end = (e) => {
+    const d = drag;
+    drag = null;                               // first: a failed play must not leave it dragging
+    if (cv.hasPointerCapture(e.pointerId)) cv.releasePointerCapture(e.pointerId);
+    if (d && !d.moved && e.type === "pointerup") {
+      const r = cv.getBoundingClientRect(), p = pick(e.clientX - r.left, e.clientY - r.top);
+      stopProgression();
+      try { play(p.id, p.pitches, p.t); } catch (err) { $("status").textContent = `Error: ${err.message}`; console.error(err); }
+    }
+  };
+  cv.addEventListener("pointerup", end);
+  cv.addEventListener("pointercancel", end);
+  cv.addEventListener("lostpointercapture", (e) => { drag = null; });
   addEventListener("resize", () => { size(); draw(); });
   size();
   return { draw, pick, size };
 })();
 
+// ---------------------------------------------------------------- piano
+// The 88 keys, A0 (21) to C8 (108): a chord's keys go down as it sounds and
+// fade as the next one comes.
+const piano = (() => {
+  const cv = $("piano"), g = cv.getContext("2d"), glow = new Float32Array(128);
+  let held = new Set(), w = 0, h = 0;
+  const black = (m) => [1, 3, 6, 8, 10].includes(m % 12);
+  const whites = []; for (let m = 21; m <= 108; m++) if (!black(m)) whites.push(m);
+  function size() {
+    const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1;
+    w = r.width; h = r.height; cv.width = w * d; cv.height = h * d; g.setTransform(d, 0, 0, d, 0, 0);
+  }
+  function press(pitches) { held = new Set(pitches); for (const m of pitches) glow[m] = 1; }
+  function draw() {
+    const ww = w / whites.length, bw = ww * 0.62, bh = h * 0.6, xOf = new Map();
+    g.clearRect(0, 0, w, h);
+    whites.forEach((m, k) => {
+      const x = k * ww, a = held.has(m) ? 1 : glow[m];
+      xOf.set(m, x);
+      g.fillStyle = a > 0.02 ? `rgba(255,224,102,${0.25 + 0.75 * a})` : "#e9ecf2";
+      g.fillRect(x + 0.5, held.has(m) ? 2 : 0, ww - 1, h - (held.has(m) ? 2 : 0));
+      if (m % 12 === 0) { g.fillStyle = "#6b7488"; g.font = "9px system-ui, sans-serif"; g.textAlign = "center"; g.fillText(`C${m / 12 - 1}`, x + ww / 2, h - 5); }
+    });
+    for (let m = 21; m <= 108; m++) if (black(m)) {
+      const x = xOf.get(m - 1) + ww - bw / 2, a = held.has(m) ? 1 : glow[m];
+      g.fillStyle = a > 0.02 ? `rgba(240,200,60,${0.35 + 0.65 * a})` : "#1b1e27";
+      g.fillRect(x, held.has(m) ? 2 : 0, bw, bh);
+    }
+    for (let m = 21; m <= 108; m++) if (!held.has(m)) glow[m] *= 0.92;
+    requestAnimationFrame(draw);
+  }
+  addEventListener("resize", size);
+  return { press, start: () => { size(); draw(); } };
+})();
+
 // ---------------------------------------------------------------- torus
+// The keyboard glued up: 12 columns around the tube, 24 rows (6 octaves)
+// around the ring, 576 triangles; the mesh, each triangle's chord and
+// pitches all come from tonnetz.xtl (torus, cells).
+const S = 4;                                   // mesh squares per lattice square
 const torus = (() => {
   const cv = $("torus");
   const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true });
   renderer.setPixelRatio(devicePixelRatio || 1);
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x0b0d12);
-  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
-  scene.add(new THREE.HemisphereLight(0xdfe6ff, 0x202030, 1.2));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(4, 8, 6); scene.add(sun);
+  scene.background = new THREE.Color(0x2b3240);
+  const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
   const holder = new THREE.Group(); scene.add(holder);
-  let geo = null, faceTri = null, centroid = new Map(), marker = null, path = null, labels = [];
-  const orbit = { yaw: 0.6, pitch: 0.75, dist: 11, auto: true };
-
+  let geo = null, faceTri = null, cells = null, pos = null, nor = null, NK = 0;
+  const centroid = [], labels = [], facesOf = [], all = [];
+  let pulse = 0, aim = null, motion = "spin";                   // the struck triangle's flash, and where to turn
+  let path = null;
+  const orbit = { yaw: 0.5, pitch: 0.62, dist: 10.5, auto: true };
+  const vtx = (l, k) => l * (NK + 1) + k;      // mesh vertex index
+  /** Lattice vertex (i, j) of the torus as a point, pushed out by `out`. */
+  function at(i, j, out = 0) {
+    const v = vtx((((j % 4) + 4) % 4) * S, (((i % 12) + 12) % 12) * S);
+    return new THREE.Vector3(pos.x[v] + out * nor.x[v], pos.y[v] + out * nor.y[v], pos.z[v] + out * nor.z[v]);
+  }
+  /** The three lattice vertices of torus triangle t, in tonnetz.xtl's order. */
+  function corners(t) {
+    const jc = Math.floor(t / 24), ic = Math.floor((t % 24) / 2), dn = t % 2;
+    return [[ic + dn, jc], [ic + 1 - dn, jc + dn], [ic + dn, jc + 1]];
+  }
   function build() {
-    const m = query("torus 10 3 1.25");
-    const n = m.idx.length;
-    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3);
+    const m = query(`torus ${S} 3 1.25`);
+    pos = { x: m.px, y: m.py, z: m.pz }; nor = { x: m.nx, y: m.ny, z: m.nz }; NK = 12 * S;
+    cells = query("cells");
+    faceTri = m.tri;
+    for (let t = 0; t < 96; t++) facesOf.push([]);
+    faceTri.forEach((t, f) => facesOf[t].push(f));
+    const n = m.idx.length, P = new Float32Array(n * 3), N = new Float32Array(n * 3);
     for (let k = 0; k < n; k++) {
       const v = m.idx[k];
-      pos.set([m.px[v], m.py[v], m.pz[v]], 3 * k); nor.set([m.nx[v], m.ny[v], m.nz[v]], 3 * k);
+      P.set([m.px[v], m.py[v], m.pz[v]], 3 * k); N.set([m.nx[v], m.ny[v], m.nz[v]], 3 * k);
     }
-    faceTri = m.tri;
     geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
+    geo.setAttribute("position", new THREE.BufferAttribute(P, 3));
+    geo.setAttribute("normal", new THREE.BufferAttribute(N, 3));
     geo.setAttribute("color", new THREE.BufferAttribute(new Float32Array(n * 3), 3));
-    const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
-    holder.add(mesh);
-    // each triad's centre: the mean of its small triangles, pushed out a little
-    const sum = new Map();
-    for (let f = 0; f < faceTri.length; f++) {
-      const id = faceTri[f], s = sum.get(id) || [0, 0, 0, 0];
-      for (let c = 0; c < 3; c++) for (let d = 0; d < 3; d++) s[d] += pos[9 * f + 3 * c + d];
-      s[3] += 3; sum.set(id, s);
-    }
-    for (const [id, s] of sum) centroid.set(id, new THREE.Vector3(s[0] / s[3], s[1] / s[3], s[2] / s[3]));
-    // the triangle edges of the lattice, drawn where the triad changes
-    const edge = [];
-    for (let f = 0; f < faceTri.length; f += 2) {
-      // f and f+1 share a square's diagonal: a lattice edge if their triads differ
-      if (faceTri[f] !== faceTri[f + 1]) edge.push(...pos.slice(9 * f, 9 * f + 3), ...pos.slice(9 * f + 6, 9 * f + 9));
-    }
-    // and the lattice's other two edge directions: every S-th row and column
-    const S = 10, na = 3 * S, nb = 4 * S, P = (l, k) => {
-      const v = l * (nb + 1) + k;
-      return [m.px[v] + 0.004 * m.nx[v], m.py[v] + 0.004 * m.ny[v], m.pz[v] + 0.004 * m.nz[v]];
+    holder.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide,
+      transparent: true, opacity: 0.9, depthWrite: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })));
+    // the wireframe: a fine grid, and the lattice's three edge directions over it
+    const NL = 4 * S, pt = (l, k) => { const v = vtx(l, k); return new THREE.Vector3(m.px[v], m.py[v], m.pz[v]); };
+    const lines = (L, color, opacity) => {
+      const wg = new THREE.BufferGeometry(); wg.setAttribute("position", new THREE.Float32BufferAttribute(L, 3));
+      holder.add(new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color, transparent: true, opacity })));
     };
-    for (let l = 0; l <= na; l += S) for (let k = 0; k < nb; k++) edge.push(...P(l, k), ...P(l, k + 1));
-    for (let k = 0; k <= nb; k += S) for (let l = 0; l < na; l++) edge.push(...P(l, k), ...P(l + 1, k));
-    const eg = new THREE.BufferGeometry(); eg.setAttribute("position", new THREE.Float32BufferAttribute(edge, 3));
-    holder.add(new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ color: 0x0d0f16 })));
-    // the 12 notes
-    const nd = query("nodes 3 1.42");
-    for (let k = 0; k < 12; k++) {
-      const sp = label(NAMES[nd.pc[k]]);
-      sp.userData.text = NAMES[nd.pc[k]];
-      sp.position.set(nd.x[k], nd.y[k], nd.z[k]); sp.userData.pc = nd.pc[k];
-      holder.add(sp); labels.push(sp);
+    const fine = [], bold = [], seg = (L, a, b) => L.push(a.x, a.y, a.z, b.x, b.y, b.z);
+    for (let l = 0; l <= NL; l++) for (let k = 0; k < NK; k++) seg(l % S ? fine : bold, pt(l, k), pt(l, k + 1));
+    for (let k = 0; k <= NK; k++) for (let l = 0; l < NL; l++) seg(k % S ? fine : bold, pt(l, k), pt(l + 1, k));
+    // the diagonals, (i+1, j) to (i, j+1): the major-third edges
+    for (let ic = 0; ic < 12; ic++) for (let jc = 0; jc < 4; jc++)
+      for (let q = 0; q < S; q++) seg(bold, pt(jc * S + q, (ic + 1) * S - q), pt(jc * S + q + 1, (ic + 1) * S - q - 1));
+    lines(fine, 0x8d9bb0, 0.28);
+    lines(bold, 0xc9d4e2, 0.75);
+    // each triangle's middle, a little off the surface
+    for (let t = 0; t < 96; t++) {
+      const c = new THREE.Vector3();
+      for (const [i, j] of corners(t)) c.add(at(i, j, 0.03));
+      centroid.push(c.divideScalar(3));
     }
-    marker = new THREE.Mesh(new THREE.SphereGeometry(0.12, 20, 14), new THREE.MeshBasicMaterial({ color: 0xffe066 }));
-    marker.visible = false; holder.add(marker);
-    path = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.75 }));
+    // every note: lattice vertex (i, j), its pitch from the up triangle on it
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 12; i++) {
+      const m0 = cells.p1[2 * (j * 12 + i)], sp = label(noteName(m0), "#e7ecf3", "#3a4456");
+      sp.position.copy(at(i, j, 0.09)); sp.userData.m = m0; sp.userData.ij = [i, j]; sp.visible = false;
+      holder.add(sp); all.push(sp);
+    }
+    for (let k = 0; k < 3; k++) { const sp = label("", "#1a1a1a", "#7cffb2"); sp.visible = false; holder.add(sp); labels.push(sp); }
+    path = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x7cffb2, transparent: true, opacity: 0.8 }));
     holder.add(path);
   }
-  function drawLabel(c, text, lit) {
-    const g = c.getContext("2d");
-    g.clearRect(0, 0, 128, 128);
-    g.beginPath(); g.arc(64, 64, 54, 0, 2 * Math.PI); g.fillStyle = lit ? "#ffe066" : "#1d2130"; g.fill();
-    g.lineWidth = 6; g.strokeStyle = lit ? "#fff3b0" : "#7d8bc0"; g.stroke();
-    g.fillStyle = lit ? "#1a1a1a" : "#fff"; g.font = `600 ${text.length > 2 ? 40 : 50}px system-ui, sans-serif`;
-    g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(text, 64, 68);
-  }
-  function label(text) {
+  function label(text, ink, fill) {
     const c = document.createElement("canvas"); c.width = c.height = 128;
-    drawLabel(c, text, false);
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: true }));
-    sp.scale.set(0.5, 0.5, 0.5); sp.userData.canvas = c; sp.userData.shown = text;
+    // depth-tested: a label on the far side is hidden by the torus
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: true, transparent: true }));
+    sp.userData = { c, ink, fill }; setText(sp, text);
+    sp.scale.setScalar(0.34); sp.renderOrder = 2;
     return sp;
   }
-  /** A note label: its name, or the octaves sounding of it (C3 G4). */
-  function setLabel(sp, sounding) {
-    const ms = sounding.filter((m) => m % 12 === sp.userData.pc);
-    const text = ms.length ? ms.map(noteName).join(" ") : sp.userData.text;
-    if (text === sp.userData.shown) return;
-    drawLabel(sp.userData.canvas, text, ms.length > 0);
-    sp.material.map.needsUpdate = true; sp.userData.shown = text;
-    const s = ms.length ? 0.62 + 0.22 * (ms.length - 1) : 0.5;
-    sp.scale.set(s * (ms.length > 1 ? 1.6 : 1), s, s);
+  function setText(sp, text) {
+    const { c, ink, fill } = sp.userData, g = c.getContext("2d");
+    g.clearRect(0, 0, 128, 128);
+    g.beginPath(); g.arc(64, 64, 52, 0, 2 * Math.PI); g.fillStyle = fill; g.fill();
+    g.fillStyle = ink; g.font = "600 46px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText(text, 64, 68); sp.material.map.needsUpdate = true;
   }
-  const MAJ = new THREE.Color(0xf2a65a), MIN = new THREE.Color(0x6aa9e9), HOT = new THREE.Color(0xffe066), BASE = new THREE.Color(0x2a2f3d);
+  const BASE = new THREE.Color(0x343d4e), MAJ = new THREE.Color(0xf2a65a), MIN = new THREE.Color(0x6aa9e9), HOT = new THREE.Color(0x7cffb2);
   function paint() {
     if (!geo) return;
-    const col = geo.getAttribute("color"), hist = state.history, cur = state.current, c = new THREE.Color();
+    const col = geo.getAttribute("color"), hist = state.thist, cur = state.t, c = new THREE.Color();
+    const tone = new Map();
+    hist.forEach((t, k) => tone.set(t, hist.length - 1 - k));
     for (let f = 0; f < faceTri.length; f++) {
-      const id = faceTri[f], k = hist.lastIndexOf(id), age = k < 0 ? 99 : hist.length - 1 - k;
-      if (id === cur) c.copy(HOT);
-      else c.copy(BASE).lerp(id & 1 ? MIN : MAJ, age < 8 ? 0.85 - age * 0.09 : 0.28);
+      const t = faceTri[f], age = tone.has(t) ? tone.get(t) : 99;
+      if (t === cur) c.copy(HOT);
+      else if (age < 10) c.copy(BASE).lerp(cells.id[t] & 1 ? MIN : MAJ, 0.8 - age * 0.07);
+      else if (state.current !== null && cells.id[t] === state.current) c.copy(BASE).lerp(HOT, 0.12);
+      else c.copy(BASE);
       for (let v = 0; v < 3; v++) col.setXYZ(3 * f + v, c.r, c.g, c.b);
     }
     col.needsUpdate = true;
-    const notes = cur === null ? [] : triad(cur).notes;
-    for (const sp of labels) setLabel(sp, state.sounding || []);
-    if (cur !== null) { marker.visible = true; marker.position.copy(centroid.get(cur)).multiplyScalar(1.02); }
-    const pts = hist.slice(-12).map((id) => centroid.get(id).clone().multiplyScalar(1.03));
+    const mode = $("labels").value;              // none, playing or all
+    labels.forEach((sp) => (sp.visible = false));
+    all.forEach((sp) => (sp.visible = mode === "all"));
+    if (cur !== null && mode !== "none") {
+      corners(cur).forEach(([i, j], k) => {
+        const sp = labels[k];
+        setText(sp, noteName(cells[`p${k + 1}`][cur]));
+        sp.position.copy(at(i, j, 0.1)); sp.visible = true;
+      });
+    }
+    if (cur !== null) {                         // turn the struck triangle toward the viewer
+      const c0 = centroid[cur];
+      if (motion === "follow") aim = { yaw: Math.atan2(c0.x, c0.z), pitch: 0.62 };
+      pulse = 1;
+    }
+    const pts = hist.slice(-16).map((t) => centroid[t]);
     path.geometry.dispose(); path.geometry = new THREE.BufferGeometry().setFromPoints(pts.length > 1 ? pts : []);
   }
   function size() {
     const r = cv.getBoundingClientRect();
     renderer.setSize(r.width, r.height, false); camera.aspect = r.width / r.height; camera.updateProjectionMatrix();
   }
+  const ease = (a, b, k) => a + (((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * k;
   function frame() {
-    if (orbit.auto) orbit.yaw += 0.0025;
+    if (aim && !drag) {
+      orbit.yaw = ease(orbit.yaw, aim.yaw, 0.06); orbit.pitch += (aim.pitch - orbit.pitch) * 0.06;
+      if (Math.abs(ease(orbit.yaw, aim.yaw, 1) - orbit.yaw) < 0.002) aim = null;
+    } else if (motion === "spin") orbit.yaw += 0.003;
+    if (pulse > 0 && state.t !== null && geo) {   // the struck triangle flashes white, then settles to green
+      pulse = Math.max(0, pulse - 0.025);
+      const col = geo.getAttribute("color"), c = HOT.clone().lerp(new THREE.Color(0xffffff), pulse * 0.85);
+      for (const f of facesOf[state.t]) for (let v = 0; v < 3; v++) col.setXYZ(3 * f + v, c.r, c.g, c.b);
+      col.needsUpdate = true;
+      const sc = 0.36 + 0.14 * pulse;
+      labels.forEach((sp) => sp.visible && sp.scale.setScalar(sc));
+    }
     const { yaw, pitch, dist } = orbit;
     camera.position.set(dist * Math.cos(pitch) * Math.sin(yaw), dist * Math.sin(pitch), dist * Math.cos(pitch) * Math.cos(yaw));
     camera.lookAt(0, 0, 0);
@@ -310,20 +393,34 @@ const torus = (() => {
     requestAnimationFrame(frame);
   }
   let drag = null;
-  cv.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY, yaw: orbit.yaw, pitch: orbit.pitch }; orbit.auto = false; cv.setPointerCapture(e.pointerId); cv.style.cursor = "grabbing"; });
+  cv.addEventListener("pointerdown", (e) => { aim = null; drag = { x: e.clientX, y: e.clientY, yaw: orbit.yaw, pitch: orbit.pitch }; if (motion === "spin") setMotion("still"); cv.setPointerCapture(e.pointerId); cv.style.cursor = "grabbing"; });
   cv.addEventListener("pointermove", (e) => {
     if (!drag) return;
     orbit.yaw = drag.yaw - (e.clientX - drag.x) * 0.008;
     orbit.pitch = Math.max(-1.45, Math.min(1.45, drag.pitch + (e.clientY - drag.y) * 0.008));
   });
-  cv.addEventListener("pointerup", () => { drag = null; cv.style.cursor = "grab"; });
-  cv.addEventListener("dblclick", () => { orbit.auto = true; });
-  cv.addEventListener("wheel", (e) => { e.preventDefault(); orbit.dist = Math.max(5, Math.min(24, orbit.dist * Math.exp(e.deltaY * 0.001))); }, { passive: false });
+  const end = () => { drag = null; cv.style.cursor = "grab"; };
+  cv.addEventListener("pointerup", end);
+  cv.addEventListener("pointercancel", end);
+  cv.addEventListener("lostpointercapture", end);
+  cv.addEventListener("dblclick", () => setMotion("spin"));
+  // the motion button, round and round: spin (turns on its own), follow
+  // (turns to each chord as it plays) and still (moves only when dragged)
+  const MOTION = { spin: "\u21BB Spinning", follow: "\u25CE Following chords", still: "\u25A0 Still" };
+  const NEXT = { spin: "follow", follow: "still", still: "spin" };
+  function setMotion(m) { motion = m; aim = null; $("spin").textContent = MOTION[m]; $("spin").title = `click for: ${MOTION[NEXT[m]].slice(2).toLowerCase()}`; }
+  $("spin").onclick = () => setMotion(NEXT[motion]);
+  setMotion("spin");
+  cv.addEventListener("wheel", (e) => { e.preventDefault(); orbit.dist = Math.max(4.5, Math.min(22, orbit.dist * Math.exp(e.deltaY * 0.001))); }, { passive: false });
   addEventListener("resize", size);
-  return { build, paint, size, frame };
+  return { build, paint, size, frame, cells: () => cells };
 })();
+const torusCells = () => torus.cells();
 
 // ---------------------------------------------------------------- progressions
+// [name, progression, beats per minute, beats per bar] (no tempo: the slider's,
+// a chord a beat). "C:2" holds C for 2 beats; a chord longer than a bar is
+// struck again each bar, as the piano notes die away.
 const PRESETS = [
   ["I–V–vi–IV (pop)", "C G Am F"],
   ["Pachelbel's Canon", "D A Bm F#m G D G A"],
@@ -335,30 +432,48 @@ const PRESETS = [
   ["ii–V–I in all three cycles", "Dm G C Fm Bb Eb Abm Db Gb"],
   ["R L chain (diatonic falling thirds)", "C RLRLRLR"],
 ];
+// The chords of the holiday slide beds (examples/holiday_beds.py), each
+// seventh or added note dropped to its triad, at the clips' own tempo and
+// chord lengths: 30 seconds each.
+const HOLIDAY = [
+  ["Silent Night (Silent Snow, new-age piano)", "C:12 G:6 C:6 F:6 C:6 Dm:3 F:3 C:3 Am:3 G:6 C:9 G:3 C:6", 144, 3],
+  ["O Tannenbaum (Evergreen Music Box, new-age music box)", "F:3 Dm:3 C:3 F:3 Bb:3 F:6 C:6 F:3 C:3 F:3", 72, 3],
+  ["Shchedryk (Bell Carol, new-age bells)", "Gm:6 Eb:3 Gm:9 Eb:3 Gm:9 Eb:3 Gm:3 Eb:3 Gm:3 Cm:3 Gm:3 Cm:3 Gm:3 F:3 D:3 Gm:12", 144, 3],
+  ["Jingle Bells (Sleigh Swing, jazz swing)", "G:2 E:2 Am:2 Bm:2 C:2 G:2 Am:2 D:2 C:2 A:2 Dm:2 Em:2 F:2 C:2 G:2 C:2 G:2 Em:2 G:2 C:2 Am:2 D:2 G:4", 96, 4],
+  ["We Wish You a Merry Christmas (Merry Waltz, jazz waltz)", "G:3 C:3 A:3 D:3 B:3 Em:3 C:2 D:1 G:6 D:3 C:3 D:3 Em:3 Bm:3 C:1 Am:1 D:1 G:3 Em:3 Am:3 B:6 Bm:3 C:1 Am:1 D:1 G:6", 144, 3],
+  ["God Rest Ye Merry, Gentlemen (Comfort and Joy, jazz minor swing)", "Em:4 Am:2 Em:4 G:2 Bm:2 B:2 Em:2 G:2 C:2 Em:2 C:2 G:2 Bm:2 B:2 G:2 C:2 Am:2 Em:2 C:1 Am:1 Em:1 B:1 Em:4", 96, 4],
+  ["Deck the Halls (Holly Concerto, baroque)", "G:4 C:2 G:2 Am:2 G:2 C:1 D:1 G:2 Em:4 C:2 G:2 Am:2 D:2 Em:2 D:2 G:4 C:2 D:2 G:2 C:1 D:1 G:4", 96, 4],
+  ["Joy to the World (Joyful Brass, brass and organ)", "D:1 A:1 D:1 G:1 D:1 A:1 D:2 G:3 A:2 D:5 Bm:2 D:2 A:2 Em:2 A:2 Em:2 A:2 D:2 G:2 D:2 Em:1 D:1 G:1 D:1 A:2 D:4", 96, 4],
+  ["Hark! The Herald Angels Sing (Herald Choir, choral)", "G:2 Em:2 G:2 D:2 G:2 D:2 Em:2 G:2 Em:2 C:2 G:2 D:4 Bm:2 A:2 D:2 G:4 C:1 G:1 D:2 G:2 D:2 G:4", 96, 4],
+  ["Greensleeves (Winter Greensleeves, renaissance)", "Am:3 C:3 G:3 Em:3 Am:3 F:3 E:3 Am:3 C:3 Em:3 G:3 Em:3 F:3 Dm:3 E:3 Am:6 Em:3 G:3 Em:3 Am:3 E:3 Am:6", 144, 3],
+];
 function parseChord(tok) {
   const m = /^([A-Ga-g])([#b]?)(m?)$/.exec(tok);
   if (!m) return null;
   const pc = ({ C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 })[m[1].toUpperCase()] + (m[2] === "#" ? 1 : m[2] === "b" ? -1 : 0);
   return 2 * ((pc + 12) % 12) + (m[3] ? 1 : 0);
 }
-/** "C Am F G" or "C LPLP" (a start chord, then P/L/R words, walked by X_eTaL). */
+/** "C Am:2 F G" or "C LPLP" (a start chord, then P/L/R words, walked by
+ *  X_eTaL): [{ id, beats }]. */
 function parseProgression(text) {
-  const ids = [];
+  const out = [];
   for (const tok of text.trim().split(/\s+/).filter(Boolean)) {
-    if (/^[PLR]+$/i.test(tok) && ids.length) {
-      const ts = [...tok.toUpperCase()].map((c) => WORDS.indexOf(c) + 1).join(" ");
-      ids.push(...query(`walk ${ids[ids.length - 1]} ${ts}`).walk.slice(1));
+    const [name, len] = tok.split(":"), beats = len ? Number(len) : 1;
+    if (!(beats > 0)) throw new Error(`not a length: ${tok}`);
+    if (/^[PLR]+$/i.test(name) && out.length) {
+      const ts = [...name.toUpperCase()].map((c) => WORDS.indexOf(c) + 1).join(" ");
+      out.push(...query(`walk ${out[out.length - 1].id} ${ts}`).walk.slice(1).map((id) => ({ id, beats })));
     } else {
-      const id = parseChord(tok);
+      const id = parseChord(name);
       if (id === null) throw new Error(`not a chord: ${tok}`);
-      ids.push(id);
+      out.push({ id, beats });
     }
   }
-  return ids;
+  return out;
 }
 let timer = null;
-function stopProgression() { clearTimeout(timer); timer = null; state.playing = false; $("play").textContent = "▶ Play"; $("play").classList.remove("on"); }
-function runProgression(ids) {
+function stopProgression() { clearTimeout(timer); timer = null; if (state.playing) piano.press([]); state.playing = false; $("play").textContent = "▶ Play"; $("play").classList.remove("on"); }
+function runProgression(ids, bar = 4) {
   stopProgression();
   if (!ids.length) return;
   state.playing = true; $("play").textContent = "■ Stop"; $("play").classList.add("on");
@@ -369,38 +484,59 @@ function runProgression(ids) {
       if (!$("loop").checked) { stopProgression(); return; }
       k = 0;
     }
-    play(ids[k++]);
-    timer = setTimeout(step, 60000 / Number($("tempo").value));
+    const { id, beats } = ids[k++], beat = 60000 / Number($("tempo").value);
+    play(id);
+    let left = beats;
+    const hold = () => {                       // strike a long chord again each bar
+      if (left > bar) { left -= bar; timer = setTimeout(() => { sound(state.sounding); hold(); }, bar * beat); }
+      else timer = setTimeout(step, left * beat);
+    };
+    hold();
   };
   step();
 }
-function playPreset() { runProgression(parseProgression(PRESETS[$("preset").value][1])); }
+const ALL = [...PRESETS, ...HOLIDAY];
+function playPreset() {
+  const [, text, bpm, bar] = ALL[$("preset").value];
+  if (bpm) { $("tempo").value = bpm; $("bpm").textContent = bpm; }
+  runProgression(parseProgression(text), bar || 4);
+}
 
 // ---------------------------------------------------------------- start
 async function main() {
   try {
-    await init();
+    await init({ module_or_path: `./live/tonnetz_live_bg.wasm?ts=${VERSION}` });
     const hello = start();
     if (!hello.startsWith("ready")) throw new Error(hello);
     state.ready = true;
     $("status").textContent = "X_eTaL is running.";
-    PRESETS.forEach(([n, p], i) => $("preset").add(new Option(`${n}: ${p}`, i)));
+    const groups = [["Tonnetz paths", PRESETS, 0], ["Holiday beds as chords", HOLIDAY, PRESETS.length]];
+    for (const [label, list, off] of groups) {
+      const og = document.createElement("optgroup"); og.label = label;
+      list.forEach(([n, p], i) => og.append(new Option(list === HOLIDAY ? n : `${n}: ${p}`, off + i)));
+      $("preset").append(og);
+    }
     torus.build(); torus.size(); torus.paint(); torus.frame();
     // a self-check for tests: every triangle sounds its own triad, every voicing too
     state.check = () => {
       const bad = [];
       for (let y = 20; y < 440; y += 17) for (let x = 20; x < 600; x += 23) {
         const p = flat.pick(x, y), notes = triad(p.id).notes;
+        const tp = [1, 2, 3].map((k) => torusCells()[`p${k}`][p.t]).sort((x, y) => x - y);
+        if (tp.some((m, n) => m !== p.pitches[n]) || torusCells().id[p.t] !== p.id) bad.push(["torus", x, y, p, tp]);
         if (p.pitches.some((m) => !notes.includes(m % 12)) || new Set(p.pitches.map((m) => m % 12)).size !== 3
-            || Math.max(...p.pitches) - Math.min(...p.pitches) > 12 || p.pitches.some((m) => m < 36 || m > 83)) bad.push(["key", x, y, p]);
+            || Math.max(...p.pitches) - Math.min(...p.pitches) > 12 || p.pitches.some((m) => m < 21 || m > 108)) bad.push(["key", x, y, p]);
       }
       for (let id = 0; id < 24; id++) for (const prev of [[55, 60, 64], [62, 66, 69], [48, 52, 55]]) {
-        const v = query(`voice ${id} ${prev.join(" ")}`).voice, notes = triad(id).notes;
+        const v = query(`near ${id} ${prev.join(" ")}`).near.slice(1), notes = triad(id).notes;
         if (v.slice(1).some((m) => !notes.includes(m % 12)) || v[0] % 12 !== triad(id).root) bad.push(["voice", id, prev, v]);
       }
       return bad;
     };
-    flat.size(); flat.draw();
+    flat.size(); flat.draw(); piano.start();
+    $("labels").onchange = () => torus.paint();
+    $("aboutBtn").onclick = () => $("about").showModal();
+    $("aboutClose").onclick = () => $("about").close();
     $("play").onclick = () => (state.playing ? stopProgression() : playPreset());
     $("preset").onchange = () => state.playing && playPreset();
     $("playCustom").onclick = () => {

@@ -164,21 +164,30 @@ open http://localhost:9431/
 
 `pages/tonnetz/` (online at https://softwarewrighter.github.io/music-pipe-rs/tonnetz/)
 has a flat, endlessly scrolling Tonnetz you play by clicking triangles (or
-pressing P, L and R), and a 3D torus that lights up the chords of a
-progression as it plays (presets, or your own, such as `C Am F G` or
-`C LPLPLP`).
+pressing P, L and R), an 88-key piano under it that shows the keys each chord
+holds, and a 3D wireframe torus that lights up and turns to the chords of a
+progression as it plays (presets, holiday-bed progressions, or your own, such
+as `C Am F G`, `C:2 G:2 Am F` or `C LPLPLP`). "About & history" tells the
+story from Euler (1739) to neo-Riemannian theory.
+
+The keyboard's pitch rises to the right like a piano's: a fifth a column, so
+12 columns span A0 to B7, and a minor third a row, in bands of 4 rows. The
+torus is that 12 x 4 tile glued up: the columns the long way round (the
+pitch rising to the one seam, B7 to A0), the rows around the tube, through
+the hole. That is 96 chord triangles, every triad 4 times in 4 octaves.
 
 - `live/tonnetz.xtl`: the music theory, in X_eTaL (lattice and its pitches, triads, P/L/R,
-  voice leading, the shortest P/L/R word between two chords, the torus mesh), compiled to
+  the shortest P/L/R word between two chords, the nearest torus copy of a chord,
+  the torus mesh), compiled to
   WebAssembly with the X_eTaL interpreter by `scripts/build-tonnetz.sh`
   (needs the sibling checkout `../X_eTaL`; writes `pages/tonnetz/live/`).
-  `cd live && printf 'triad 0\nwalk 0 2 1 2 1 2 1\nend\n' | cargo run --release`
+  `cd live && printf 'triad 0\nwalk 0 2 1 2 1 2 1\nnear 0 55 60 64\nend\n' | cargo run --release`
   runs the same program natively.
-- `examples/tonnetz-notes.py`: the 48 piano notes (C2 to B5) the page builds
+- `examples/tonnetz-notes.py`: the 84 piano notes (C1 to B7) the page builds
   its chords from (`seq | to-midi`, FluidSynth, ffmpeg), written to
-  `pages/tonnetz/notes/`. The keyboard plays each triangle at its own pitches
-  (a row up is a minor third higher), and progressions are voice-led by
-  `voice` in tonnetz.xtl (nearest inversion, root in the bass):
+  `pages/tonnetz/notes/`. Each triangle sounds at its torus pitches, and a
+  progression moves to the nearest copy of each next chord (`near`), root
+  added in the bass:
 
 ```bash
 .venv/bin/python examples/tonnetz-notes.py

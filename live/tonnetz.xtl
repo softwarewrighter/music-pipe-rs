@@ -1,49 +1,58 @@
 ## The Tonnetz, for pages/tonnetz/: the music theory of the page, run in the
 ## browser by X_eTaL compiled to WebAssembly (this directory's crate). The
-## page only draws what this program answers and plays the chord files.
+## page only draws what this program answers and plays piano notes.
 ##
 ## Pitch classes: 0 = C .. 11 = B. A triad is an id, 2 * root + quality
 ## (quality 0 major, 1 minor): 0 = C, 1 = Cm, 2 = C#, ..., 23 = Bm.
 ##
-## The flat lattice: vertex (i, j) is pitch class 7i + 3j, so a step right
-## is a fifth, up-right a minor third and down-right a major third. Its up
-## triangle (i, j) (i+1, j) (i, j+1) is the minor triad on (i, j); its down
-## triangle (i+1, j) (i, j+1) (i+1, j+1) the major triad on (i, j) + 3.
+## The lattice: vertex (i, j) is pitch class 9 + 7i + 3j (vertex (0, 0) is
+## A), so a step right is a fifth, up-right a minor third and down-right a
+## major third. Its up triangle (i, j) (i+1, j) (i, j+1) is the minor triad
+## on (i, j); its down triangle (i+1, j) (i, j+1) (i+1, j+1) the major
+## triad on (i, j) + 3.
+## Its pitches, like a piano's, rise to the right: vertex (i, j) is MIDI
+## 21 + 7i + 3j for i mod 12 and j mod 4, a fifth up each column and a
+## minor third up each row of a band of four. Twelve fifths span A0 to B7,
+## nearly the 88 keys, and the pattern repeats every 12 columns and 4 rows.
+## A triangle that crosses either fold is voiced from its own square: its
+## right and top vertices are counted on (13th column, 5th row), and a note
+## above C8 drops an octave.
 ##
-## The torus: pitch class 4a + 3b, a (mod 3) a major-third step around the
-## tube, b (mod 4) a minor-third step around the ring (Z3 x Z4 = Z12). The
-## square (a, b) holds two triads on root 4a + 3b: major (a, b) (a+1, b)
-## (a+1, b+1) below its diagonal, minor (a, b) (a, b+1) (a+1, b+1) above.
+## The torus is that repeat glued up: the 12 columns the long way round
+## (A0 to B7, the octaves rising), the 4 rows around the tube, through the
+## hole and back over the outside (C, Eb, F#, A: a chord's next row). 12 x 4
+## squares, each an up and a down triangle: 96 triangles, every triad 4
+## times, in 4 octaves. Triangle t (0 to 95) is square (t mod 24) d_iv 2 of
+## row t d_iv 24, up when t is even.
 ##
 ## It reads a line at a time ([]R_EAD), prints the answer and "ok":
 ##   grid I J C R     the lattice from vertex (I, J), C columns by R rows:
 ##                    "pc ..." (row by row, j up), "pitch ..." (each
-##                    vertex's MIDI note: a row is a minor third higher,
-##                    repeating every 12 rows, C2 to A#5), "lift ..." (the
-##                    same vertex as the top of a triangle of the row below,
-##                    so no triangle spans the fold), "up ..." and "down ..."
-##                    (the triad ids of the triangles at each vertex)
+##                    vertex's MIDI note), "up ..." and "down ..." (the
+##                    triad ids of the triangles there) and "tu ..." and
+##                    "td ..." (the torus triangles they are: play those)
 ##   triad ID         "triad ID ROOT QUALITY N1 N2 N3 P L R": its notes
 ##                    and its P, L and R neighbours
 ##   walk ID T...     transformations in turn (1 P, 2 L, 3 R): "walk ID ..."
 ##   rel A B          the shortest P/L/R word from triad A to triad B, as
 ##                    "rel K": 0 the same triad, 1-3 one step (P L R),
 ##                    4-12 two (PP PL PR LP ... RR), 13-39 three, -1 more
-##   torus S BIG SMALL  the torus mesh, S subdivisions per lattice square:
-##                    "px/py/pz ..." and "nx/ny/nz ..." for (3S+1)(4S+1)
-##                    vertices (a row by row), "idx ..." (triangles) and
-##                    "tri ..." (each triangle's triad id)
-##   nodes BIG SMALL  the 12 pitch classes on the torus: "pc ..." "x/y/z ..."
-##   voice ID P1 P2 P3  triad ID voiced nearest the pitches P1 < P2 < P3
-##                    (MIDI): "voice BASS N1 N2 N3", the fewest semitones
-##                    moved, so a P, L or R step moves one note
+##   near ID P1 P2 P3 the torus triangle of triad ID nearest the pitches
+##                    P1 < P2 < P3 (fewest semitones moved: a P, L or R
+##                    step is the next triangle, one note moved), with its
+##                    root in the bass: "near T BASS N1 N2 N3"
+##   cells            every torus triangle: "id ..." and the pitches of
+##                    its three vertices, "p1 ..." "p2 ..." "p3 ..."
+##   torus S BIG SMALL  the torus mesh, S subdivisions per square:
+##                    "px/py/pz ..." "nx/ny/nz ..." for (4S+1)(12S+1)
+##                    vertices (tube position by tube position), "idx ..."
+##                    (its triangles) and "tri ..." (each one's torus
+##                    triangle t)
 ##   end              stop
 ## and prints "ready" first.
 
 ## Numbers rounded to a ten-thousandth, as text.
 h:t_ext := { v -> f_ormat (f_loat f_loor 0.5 + v * 10000) / 10000 }
-## A line of the answer: its key, then the numbers.
-h:l_ine := { k v -> k c_at " " c_at f_ormat v }
 
 ### Triads
 h:r_oot := { id -> id d_iv 2 }
@@ -84,49 +93,61 @@ h:r_el := { (a, b) ->
   k - 1
 }
 
-### Voice leading
-## Triad id's close voicing with its k-th note lowest (k = 1, 2, 3), the
-## lowest note from MIDI 48 (C3) up.
-h:i_nversion := { (id, k) ->
-  nn := (h:n_otes id) c_at h:n_otes id
-  a := k s_elect nn
-  b := (k + 1) s_elect nn
-  c := (k + 2) s_elect nn
-  lo := 48 + (a - 48) m_od 12
-  m1 := lo + (b - a) m_od 12
-  lo c_at m1 c_at m1 + (c - b) m_od 12
-}
-## The voicing of triad id nearest the three pitches prev (low to high):
-## the fewest semitones moved in all, from its three inversions an octave
-## apart (lowest note C3 to B4); and its root in the bass, C2 to B2.
-h:v_oice := { (id, prev) ->
-  cs := 6 3 r_eshape (h:i_nversion (id, 1)) c_at (h:i_nversion (id, 2)) c_at (h:i_nversion (id, 3)) c_at 12 + (h:i_nversion (id, 1)) c_at (h:i_nversion (id, 2)) c_at h:i_nversion (id, 3)
-  cost := '+ r_/_2 a_bs cs - 6 3 r_eshape prev
-  best := (f_irst g_rade cost) s_elect cs
-  (36 + (h:r_oot id) m_od 12) c_at best
-}
-
 ### The flat lattice
 h:g_rid := { (i, j, c, r) ->
   is := i + (r_ange c) - 1
   js := j + (r_ange r) - 1
-  pc := ((3 * js) '+ t_able 7 * is) m_od 12
+  pc := (9 + (3 * js) '+ t_able 7 * is) m_od 12
   _ := p_rint! "pc " c_at f_ormat r_avel pc
-  _ := p_rint! "pitch " c_at f_ormat r_avel 36 + (3 * js m_od 12) '+ t_able (7 * is) m_od 12
-  _ := p_rint! "lift " c_at f_ormat r_avel 39 + (3 * (js - 1) m_od 12) '+ t_able (7 * is) m_od 12
+  _ := p_rint! "pitch " c_at f_ormat r_avel 21 + (3 * js m_od 4) '+ t_able 7 * is m_od 12
   _ := p_rint! "up " c_at f_ormat r_avel 1 + 2 * pc
-  "down " c_at f_ormat r_avel 2 * (pc + 3) m_od 12
+  _ := p_rint! "down " c_at f_ormat r_avel 2 * (pc + 3) m_od 12
+  sq := r_avel (12 * js m_od 4) '+ t_able is m_od 12
+  _ := p_rint! "tu " c_at f_ormat 2 * sq
+  "td " c_at f_ormat 1 + 2 * sq
 }
 
 ### The torus
+## A vertex's MIDI note, row jj counted on past 23 (the top of row 23).
+## Vertices' MIDI notes, item by item: i and jj counted on past the folds
+## (to 12 and 4) for the triangles that cross them; above C8 an octave lower.
+h:v_ertex := { (i, jj) -> p := 21 + (7 * i) + 3 * jj; p - 12 * p > 108 }
+## Every torus triangle: its triad id and the pitches of its vertices, in
+## the order (i, j) (i+1, j) (i, j+1) of an up triangle and (i+1, j)
+## (i, j+1) (i+1, j+1) of a down one.
+h:t_ris := { @ ->
+  t := (r_ange 96) - 1
+  jc := t d_iv 24
+  ic := (t m_od 24) d_iv 2
+  dn := t m_od 2
+  pc := (9 + (7 * ic) + 3 * jc) m_od 12
+  id := ((1 - dn) * 1 + 2 * pc) + dn * 2 * (pc + 3) m_od 12
+  (id, h:v_ertex (ic + dn, jc), h:v_ertex (ic + 1 - dn, jc + dn), h:v_ertex (ic + dn, jc + 1))
+}
+## The same, with each triangle's pitches low to high.
+h:c_ells := { @ ->
+  (id, p1, p2, p3) := h:t_ris @
+  lo := p1 m_in p2 m_in p3
+  hi := p1 m_ax p2 m_ax p3
+  (id, lo, (p1 + p2 + p3) - lo + hi, hi)
+}
+h:n_ear := { (id, a, b, c) ->
+  (ids, lo, mid, hi) := h:c_ells @
+  cost := (a_bs lo - a) + (a_bs mid - b) + (a_bs hi - c) + 100000 * ids != id
+  k := f_irst g_rade cost
+  l := k s_elect lo
+  b0 := l - (l - h:r_oot id) m_od 12
+  bass := b0 - 12
+  (k - 1) c_at (bass + 12 * bass < 21) c_at l c_at (k s_elect mid) c_at k s_elect hi
+}
 ## Angles of n equal steps around a circle, both ends included.
 h:a_ngles := { n -> (2 * p_i @) * (f_loat (r_ange n + 1) - 1) / f_loat n }
 h:t_orus := { (s, big, small) ->
-  na := 3 * s
-  nb := 4 * s
-  v := h:a_ngles na
-  u := h:a_ngles nb
-  ones := (nb + 1) r_eshape 1.0
+  nl := 4 * s
+  nk := 12 * s
+  v := h:a_ngles nl
+  u := h:a_ngles nk
+  ones := (nk + 1) r_eshape 1.0
   ring := big + small * c_os v
   _ := p_rint! "px " c_at h:t_ext r_avel ring '* t_able c_os u
   _ := p_rint! "py " c_at h:t_ext r_avel (small * s_in v) '* t_able ones
@@ -134,28 +155,16 @@ h:t_orus := { (s, big, small) ->
   _ := p_rint! "nx " c_at h:t_ext r_avel (c_os v) '* t_able c_os u
   _ := p_rint! "ny " c_at h:t_ext r_avel (s_in v) '* t_able ones
   _ := p_rint! "nz " c_at h:t_ext r_avel (c_os v) '* t_able s_in u
-  ls := (r_ange na) - 1
-  ks := (r_ange nb) - 1
-  v00 := r_avel (ls * nb + 1) '+ t_able ks
-  v10 := v00 + nb + 1
-  q := (6 c_at na * nb) r_eshape v00 c_at v10 c_at (v10 + 1) c_at v00 c_at (v10 + 1) c_at v00 + 1
+  ls := (r_ange nl) - 1
+  ks := (r_ange nk) - 1
+  v00 := r_avel (ls * nk + 1) '+ t_able ks
+  v10 := v00 + nk + 1
+  q := (6 c_at nl * nk) r_eshape v00 c_at v10 c_at (v00 + 1) c_at v10 c_at (v10 + 1) c_at v00 + 1
   _ := p_rint! "idx " c_at f_ormat r_avel 2 1 t_ranspose q
-  root := r_avel ((4 * ls d_iv s) '+ t_able 3 * ks d_iv s) m_od 12
-  qa := r_avel (ls m_od s) '< t_able ks m_od s
-  qb := r_avel (ls m_od s) '<= t_able ks m_od s
-  t := (2 c_at na * nb) r_eshape ((2 * root) + qa) c_at (2 * root) + qb
+  base := r_avel (12 * ls d_iv s) '+ t_able ks d_iv s
+  d := r_avel (ls m_od s) '+ t_able ks m_od s
+  t := (2 c_at nl * nk) r_eshape ((2 * base) + d >= s) c_at (2 * base) + d >= s - 1
   "tri " c_at f_ormat r_avel 2 1 t_ranspose t
-}
-h:n_odes := { (big, small) ->
-  a := 0 1 2
-  b := 0 1 2 3
-  v := (2 * p_i @) * (f_loat a) / 3
-  u := (2 * p_i @) * (f_loat b) / 4
-  ring := big + small * c_os v
-  _ := p_rint! "pc " c_at f_ormat r_avel ((4 * a) '+ t_able 3 * b) m_od 12
-  _ := p_rint! "x " c_at h:t_ext r_avel ring '* t_able c_os u
-  _ := p_rint! "y " c_at h:t_ext r_avel (small * s_in v) '* t_able 4 r_eshape 1.0
-  "z " c_at h:t_ext r_avel ring '* t_able s_in u
 }
 
 ### Lines in, answers out
@@ -165,16 +174,22 @@ h:c_grid := { text -> n := h:i_nts text; h:g_rid (1 s_elect n, 2 s_elect n, 3 s_
 h:c_walk := { text -> n := h:i_nts text; "walk " c_at f_ormat h:w_alk (f_irst n, 1 d_rop n) }
 h:c_rel := { text -> n := h:i_nts text; "rel " c_at f_ormat h:r_el (1 s_elect n, 2 s_elect n) }
 h:c_torus := { text -> n := n_umbers text; h:t_orus (f_loor 1 s_elect n, 2 s_elect n, 3 s_elect n) }
-h:c_voice := { text -> n := h:i_nts text; "voice " c_at f_ormat h:v_oice (f_irst n, 3 t_ake 1 d_rop n) }
-h:c_nodes := { text -> n := n_umbers text; h:n_odes (1 s_elect n, 2 s_elect n) }
+h:c_near := { text -> n := h:i_nts text; "near " c_at f_ormat h:n_ear (1 s_elect n, 2 s_elect n, 3 s_elect n, 4 s_elect n) }
+h:c_cells := { @ ->
+  (id, p1, p2, p3) := h:t_ris @
+  _ := p_rint! "id " c_at f_ormat id
+  _ := p_rint! "p1 " c_at f_ormat p1
+  _ := p_rint! "p2 " c_at f_ormat p2
+  "p3 " c_at f_ormat p3
+}
 h:a_nswer := { line ->
   (5 t_ake line) m_atch "grid " ? h:c_grid 5 d_rop line
   (6 t_ake line) m_atch "triad " ? h:t_riad f_irst h:i_nts 6 d_rop line
   (5 t_ake line) m_atch "walk " ? h:c_walk 5 d_rop line
   (4 t_ake line) m_atch "rel " ? h:c_rel 4 d_rop line
   (6 t_ake line) m_atch "torus " ? h:c_torus 6 d_rop line
-  (6 t_ake line) m_atch "nodes " ? h:c_nodes 6 d_rop line
-  (6 t_ake line) m_atch "voice " ? h:c_voice 6 d_rop line
+  (5 t_ake line) m_atch "near " ? h:c_near 5 d_rop line
+  line m_atch "cells" ? h:c_cells @
   "? " c_at line
 }
 ## One line read and answered; the state is (answered, ended).
