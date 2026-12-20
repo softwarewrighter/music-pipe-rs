@@ -472,12 +472,19 @@ function parseProgression(text) {
   return out;
 }
 let timer = null;
+/** A fresh start: no chord, no trail, no faded history on either view. */
+function clearHistory() {
+  trail.length = 0; state.history.length = 0; state.thist.length = 0;
+  state.current = null; state.t = null; state.pitches = []; state.sounding = [];
+  piano.press([]); $("trail").textContent = "Play a chord or a progression."; $("now").textContent = "\u2013"; $("notes").textContent = "";
+  flat.draw(); torus.paint();
+}
 function stopProgression() { clearTimeout(timer); timer = null; if (state.playing) piano.press([]); state.playing = false; $("play").textContent = "▶ Play"; $("play").classList.remove("on"); }
 function runProgression(ids, bar = 4) {
   stopProgression();
   if (!ids.length) return;
   state.playing = true; $("play").textContent = "■ Stop"; $("play").classList.add("on");
-  trail.length = 0; state.current = null; state.pitches = [];
+  clearHistory();
   let k = 0;
   const step = () => {
     if (k === ids.length) {
@@ -551,7 +558,7 @@ async function main() {
     $("aboutBtn").onclick = () => $("about").showModal();
     $("aboutClose").onclick = () => $("about").close();
     $("play").onclick = () => (state.playing ? stopProgression() : playPreset());
-    $("preset").onchange = () => state.playing && playPreset();
+    $("preset").onchange = () => { if (state.playing) playPreset(); else clearHistory(); };
     $("playCustom").onclick = () => {
       try { runProgression(parseProgression($("custom").value)); } catch (e) { $("trail").textContent = e.message; }
     };
