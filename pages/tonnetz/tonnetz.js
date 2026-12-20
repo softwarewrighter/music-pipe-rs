@@ -423,7 +423,7 @@ const torusCells = () => torus.cells();
 // struck again each bar, as the piano notes die away.
 const PRESETS = [
   ["I–V–vi–IV (pop)", "C G Am F"],
-  ["Pachelbel's Canon", "D A Bm F#m G D G A"],
+  ["Pachelbel's Canon, the ground once", "D A Bm F#m G D G A"],
   ["Hexatonic cycle: L P L P L P", "C LPLPLP"],
   ["Octatonic cycle: P R × 4", "C PRPRPRPR"],
   ["Circle of fifths", "C G D A E B F# C# Ab Eb Bb F C"],
@@ -495,7 +495,19 @@ function runProgression(ids, bar = 4) {
   };
   step();
 }
-const ALL = [...PRESETS, ...HOLIDAY];
+// Classical pieces, longer: their chords dropped to triads (the Tonnetz has
+// only major and minor), at a playing tempo. In the Toccata the diminished
+// sevenths over the low D are shown as A, the dominant they stand for.
+const CLASSICAL = [
+  ["Pachelbel: Canon in D (c. 1690), the ground bass eight times (about 2 min 15 s)", "D:2 A:2 Bm:2 F#m:2 G:2 D:2 G:2 A:2 D:2 A:2 Bm:2 F#m:2 G:2 D:2 G:2 A:2 D:2 A:2 Bm:2 F#m:2 G:2 D:2 G:2 A:2 D:2 A:2 Bm:2 F#m:2 G:2 D:2 G:2 A:2 D:2 A:2 Bm:2 F#m:2 G:2 D:2 G:2 A:2 D:2 A:2 Bm:2 F#m:2 G:2 D:2 G:2 A:2 D:2 A:2 Bm:2 F#m:2 G:2 D:2 G:2 A:2 D:2 A:2 Bm:2 F#m:2 G:2 D:2 G:2 A:2 D:8", 60, 4],
+  ["Bach: Toccata and Fugue in D minor, BWV 565: opening, toccata, fugue, close (about 1 min 45 s)", "A:2 Dm:2 A:2 Dm:2 A:2 Dm:2 Dm:4 A:4 A:4 Dm:2 D:6 Dm:2 A:2 Dm:2 A:2 Dm:2 Gm:2 A:4 Dm:2 Bb:2 Gm:2 A:2 Dm:4 A:4 Dm:2 A:2 Dm:2 A:2 Am:2 E:2 Am:4 Dm:2 Gm:2 C:2 F:2 Bb:2 Gm:2 A:4 Dm:2 Bb:2 Gm:2 A:2 Bb:4 A:4 Gm:4 Dm:8", 72, 4],
+  ["Bach: Jesu, Joy of Man's Desiring, BWV 147 (about 1 min)", "G:2 C:1 G:1 Em:2 C:1 G:1 Em:1 D:3 G:2 C:1 G:1 Em:1 G:1 C:1 G:1 D:1 G:2 Am:1 D:1 G:2 G:2 Am:1 G:2 Em:1 Am:1 G:2 D:3 Em:3 Am:1 D:2 G:2 C:1 G:1 Em:2 C:1 G:1 Em:1 D:3 G:2 C:1 G:1 Em:1 G:1 C:1 G:1 D:1 G:2 Am:1 D:1 G:2 G:2 Am:1 G:2 Em:1 Am:1 G:2 D:3 Em:3 Am:1 D:2 G:1 Am:1 G:1 D:1 G:6", 108, 3],
+  ["Vivaldi: Spring from The Four Seasons, I (about 1 min)", "D:8 D:2 A:2 G:2 D:2 D:6 A:2 G:4 D:2 A:2 Bm:2 Em:2 F#:2 Bm:2 D:8 D:2 A:2 G:2 D:2 D:6 A:2 G:4 D:2 A:2 Bm:2 Em:2 F#:2 Bm:2 D:4 A:4 D:8", 96, 4],
+  ["Dvorak: New World Symphony, Largo (about 1 min)", "D:2 Bm:2 D:2 A:2 D:2 G:2 A:2 D:2 G:2 A:2 G:2 Bm:2 Bm:2 D:4 A:2 Bm:2 G:2 F#m:4 D:2 Bm:2 D:2 A:2 D:2 G:2 A:2 D:2 G:2 A:2 G:2 Bm:2 Bm:2 D:4 A:2 Bm:2 G:2 F#m:4 D:2 A:2 D:8", 96, 4],
+  ["Grieg: Morning Mood from Peer Gynt (about 1 min)", "D:3 Bm:3 Bm:3 D:3 F:3 Dm:3 Dm:3 F:3 G:3 Em:3 D:3 A:3 D:3 Bm:3 Bm:3 D:3 F:3 Dm:3 Dm:3 F:3 G:3 Em:3 D:3 A:3 D:6", 72, 3],
+  ["Satie: Gymnopedie No. 1 (about 1 min)", "G:3 D:3 G:3 D:3 G:3 D:3 Em:3 D:3 Dm:3 Am:3 A:3 D:3 G:3 D:3 G:3 D:3 G:3 D:3 Em:3 D:3 Dm:3 Am:3 A:3 D:3 G:3 D:6", 72, 3],
+];
+const ALL = [...PRESETS, ...CLASSICAL, ...HOLIDAY];
 function playPreset() {
   const [, text, bpm, bar] = ALL[$("preset").value];
   if (bpm) { $("tempo").value = bpm; $("bpm").textContent = bpm; }
@@ -510,10 +522,11 @@ async function main() {
     if (!hello.startsWith("ready")) throw new Error(hello);
     state.ready = true;
     $("status").textContent = "X_eTaL is running.";
-    const groups = [["Tonnetz paths", PRESETS, 0], ["Holiday beds as chords", HOLIDAY, PRESETS.length]];
+    const groups = [["Tonnetz paths", PRESETS, 0], ["Classical, longer", CLASSICAL, PRESETS.length],
+                    ["Holiday beds as chords", HOLIDAY, PRESETS.length + CLASSICAL.length]];
     for (const [label, list, off] of groups) {
       const og = document.createElement("optgroup"); og.label = label;
-      list.forEach(([n, p], i) => og.append(new Option(list === HOLIDAY ? n : `${n}: ${p}`, off + i)));
+      list.forEach(([n, p], i) => og.append(new Option(list !== PRESETS ? n : `${n}: ${p}`, off + i)));
       $("preset").append(og);
     }
     torus.build(); torus.size(); torus.paint(); torus.frame();
