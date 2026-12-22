@@ -94,6 +94,21 @@
   <p>Chords as <b>shapes</b> on Euler's lattice: triangles, lines and diamonds. Pick a shape, click a note on the keyboard to
   put its root there, or write a line in the notation below: a root letter and a shape (<code>C^ Fv G- Bb&lt;/&gt;</code>),
   octave marks, beats, repeats that shift. Then give it a melody from the notes that fit. <span id="status">Starting X_eTaL&hellip;</span></p>
+<details id="howto" open style="margin:10px 0 0;max-width:1100px">
+  <summary style="cursor:pointer;color:#9cc1ff">How to compose here</summary>
+  <ol style="margin:6px 0 0;color:var(--ink);line-height:1.55">
+    <li><b>Start from a demo</b>: pick one in <select id="demo" style="padding:2px 6px"></select> or
+      <button id="demoPlay" style="padding:2px 8px">&#127922; play a random one</button>, listen, then change it.</li>
+    <li><b>Add chords by clicking</b>: choose a shape in <i>1. Shapes</i> (a triangle is a major or minor chord, a line or a diamond something richer),
+      then click a note on the flat keyboard. It plays there; with <i>record</i> on it is added to the line.</li>
+    <li><b>Or type them</b> in <i>2. The line</i>: <code>Cv A^ Fv Gv/</code> is C, A minor, F, G7. <code>:2</code> after a chord makes it 2 beats,
+      <code>'</code> lifts it an octave. Press <kbd>Space</kbd> (outside the text box) or <b>Play</b> to hear it. "The shapes &amp; the notation" lists everything.</li>
+    <li><b>Grow it with patterns</b> in <i>3</i>: repeat the last chords, moved up a fifth or a whole tone each time, or insert a ready-made progression.</li>
+    <li><b>Give it a tune</b> in <i>4</i>: <b>Write a melody</b> (try <b>New</b> for another), or click a chord in the timeline and click notes into its grid:
+      only the notes that fit are offered, chord tones in yellow.</li>
+    <li><b>Keep it</b> in <i>5</i>: <b>Copy link</b> saves everything in the address, or copy the <code>seq</code> commands to make a MIDI and a WAV.</li>
+  </ol>
+</details>
 <p id="newer" hidden style="margin:0 20px 10px;padding:8px 12px;background:#3a3216;border:1px solid #8a7420;border-radius:6px;color:#ffe9a0"></p>
 </header>
 <main>
@@ -161,7 +176,7 @@
   </div>
 </section>
 <section class="panel wide">
-  <h2>4. Melody <span>the notes that fit each chord: <b style="color:#ffe066">chord tones</b> (strong), scale tones (passing); notes a semitone above a chord tone are left out</span></h2>
+  <h2>4. Melody <span>the notes that fit each chord, in the key (major or minor, found or chosen): <b style="color:#ffe066">chord tones</b> (strong), scale tones (passing); left out: notes a semitone above a chord tone, and notes beside a chord tone the key does not have</span></h2>
   <div class="bar">
     <label class="dim">key <select id="key"></select></label> <b id="keyName"></b>
     <label class="dim">notes <select id="density"><option value="sparse">sparse (half notes)</option><option value="medium" selected>medium (beats, some eighths)</option><option value="busy">busy (eighths)</option></select></label>
@@ -225,9 +240,9 @@
   <span><a href="https://github.com/softwarewrighter/music-pipe-rs/blob/main/LICENSE">MIT License</a></span><span class="sep">&middot;</span>
   <a href="https://github.com/softwarewrighter/music-pipe-rs">GitHub</a><span class="sep">&middot;</span>
   <span>X_eTaL <a href="https://github.com/softwarewrighter/X_eTaL/commit/2a31bf62820c82a638299a63b16f91059d44a9ed">2a31bf6</a></span><span class="sep">&middot;</span>
-  <span class="build" data-sha="dd363f4">build(max dd363f4 20261221T1655)</span>
+  <span class="build" data-sha="df07963">build(max df07963 20261221T1753)</span>
 </footer>
-<script type="module" src="tonnetz.js?ts=18"></script>
-<script type="module" src="compose.js?ts=18"></script>
+<script type="module" src="tonnetz.js?ts=20"></script>
+<script type="module" src="compose.js?ts=20"></script>
 </body>
 </html>

@@ -66,10 +66,14 @@ Alberti bass, waltz.
 
 ## Melody
 
-X_eTaL picks the major key that holds the most of the progression's notes
-(`key`), and for each chord classes the 12 notes (`fit`): chord tones, scale
-tones, and left out: notes outside the key and notes a semitone above a chord
-tone. The melody grid shows only the notes that fit, two steps a beat. A
+X_eTaL picks the key, major or minor, that holds the most of the
+progression's notes (`key`; a minor key is scored with both its sevenths, so
+the G# of E major marks A minor, and a tie goes to the key of the opening
+chord, then the closing one), and for each chord classes the 12 notes
+(`fit`): chord tones, scale tones (natural minor in a minor key), and left
+out: notes outside the key, notes a semitone above a chord tone, and notes
+next to a chord tone the key does not have (G against the G# of E major in A
+minor, or F against the F# of a D major in C). The melody grid shows only the notes that fit, two steps a beat. A
 seeded generator writes chord tones on the beats and scale steps between,
 following a contour (arch, rising, falling, level) and ending on the home
 chord.
@@ -89,5 +93,5 @@ FluidSynth) that make the MIDI file and the WAV.
 ## Next
 
 Melody lines in the notation itself; more shapes (dyads, shells, ninths);
-minor keys and modes for the melody notes; voice-leading paths drawn on the
+modes for the melody notes; voice-leading paths drawn on the
 lattice; the parser and voicing moved into X_eTaL with the rest of the theory.

@@ -222,17 +222,21 @@ function rebuild() {
 }
 
 // ---------------------------------------------------------------- key and melody notes
+// Keys 0-11 are major on C..B, 12-23 minor on C..B (X_eTaL's numbering).
+const MINORISH = [1, 3, 6, 9, 10];               // the shapes with a minor third on the root
+const keyName = (k) => (k < 12 ? `${NAMES[k]} major` : `${NAMES[k - 12]} minor`);
 function detectKey() {
-  const pcs = song.slots.filter((s) => !s.rest).flatMap((s) => s.pcs);
-  if ($("key").value === "auto") song.key = pcs.length ? T.api.query(`key ${pcs.join(" ")}`).key[0] : 0;
-  else song.key = Number($("key").value);
-  const rel = (song.key + 9) % 12;
-  $("keyName").textContent = `${NAMES[song.key]} major (${NAMES[rel]} minor)`;
+  const ch = song.slots.filter((s) => !s.rest), pcs = ch.flatMap((s) => s.pcs);
+  if ($("key").value === "auto") {
+    const f = ch[0], l = ch.at(-1), mi = (s) => (MINORISH.includes(s.shape) ? 1 : 0);
+    song.key = pcs.length ? T.api.query(`key ${f.root} ${mi(f)} ${l.root} ${mi(l)} ${pcs.join(" ")}`).key[0] : 0;
+  } else song.key = Number($("key").value);
+  $("keyName").textContent = keyName(song.key) + ($("key").value === "auto" ? " (found)" : "");
 }
 const fitCache = new Map();
 /** Each pitch class over slot s: 2 chord tone, 1 scale tone, 0 avoid/outside. */
 function fit(s) {
-  const k = `${song.key}:${s.pcs.join(",")}`;
+  const k = `${song.key}:${s.pcs.join(",")}`;   // song.key 0-23: X_eTaL's fit takes major and minor
   if (!fitCache.has(k)) fitCache.set(k, T.api.query(`fit ${song.key} ${s.pcs.join(" ")}`).fit);
   return fitCache.get(k);
 }
@@ -430,9 +434,12 @@ function drawMelody() {
 // key, or full names; or, literate, each line as typed with its reading below.
 const LONG = ["major", "minor", "sus2", "diminished", "augmented", "major seventh", "minor seventh",
   "major-minor (both thirds)", "dominant seventh", "half-diminished seventh", "diminished seventh", "add nine", "quartal"];
+// Roman numerals from the tonic: in a minor key III, VI and VII are the
+// key's own (C, F and G in A minor), so they carry no flat.
 const DEG = ["I", "bII", "II", "bIII", "III", "IV", "#IV", "V", "bVI", "VI", "bVII", "VII"];
+const DEGMIN = ["I", "bII", "II", "III", "#III", "IV", "#IV", "V", "VI", "#VI", "VII", "#VII"];
 function roman(s) {
-  let r = DEG[(s.root - song.key + 12) % 12];
+  let r = (song.key < 12 ? DEG : DEGMIN)[(s.root - song.key + 24) % 12];
   const lower = [1, 3, 6, 9, 10].includes(s.shape);           // minor-third chords in lower case
   if (lower) r = r.replace(/[IV]+/, (x) => x.toLowerCase());
   return r + ["", "", "sus2", "\u00b0", "+", "maj7", "7", "(b3)", "7", "\u00f87", "\u00b07", "add9", "q"][s.shape];
@@ -496,6 +503,8 @@ function applyPattern() {
 }
 const RECIPES = [
   ["Pop: I V vi IV", "Cv Gv A^ Fv"],
+  ["Minor: i iv V i (A minor, with G# in E)", "A^ D^ Ev A^ F</> D^ Ev/ A^:8"],
+  ["Andalusian cadence (A minor)", "beats=2 (A^ Gv Fv Ev)*2 A^:4"],
   ["Pachelbel's Canon", "beats=2 Dv Av B^ F#^ Gv Dv Gv Av"],
   ["Jazz ii V I, in sevenths", "D<\\> Gv/ C</>:8"],
   ["Hexatonic cycle (L P L P L P)", "Cv LPLPLP"],
@@ -507,6 +516,32 @@ const RECIPES = [
   ["Lines climbing: fifths, thirds", "beats=2 C- G- D- A- E/ G/ Bb/ C#/ Cv"],
   ["Diamonds: the three 2-triangle shapes", "beats=2 (C</> A<\\> F</> D<\\>)*2 Gv/ Cv:4"],
 ];
+
+// ---------------------------------------------------------------- demos
+// Whole pieces: the line (with its settings) and how to write its melody.
+const DEMOS = [
+  { name: "Canon in D, arpeggiated (Pachelbel)", line: "bpm=72 beats=2 style=arp\n(Dv Av B^ F#^ Gv Dv Gv Av)*2\nDv:8", density: "medium", contour: "arch", seed: 3 },
+  { name: "Pop ballad, then up an octave", line: "bpm=76 style=alberti\nCv Gv A^ Fv\nCv' Gv A^ Fv\nCv/:2 Fv:2 Gv:4 Cv:8", density: "medium", contour: "rise", seed: 11 },
+  { name: "Minor waltz (A minor)", line: "bpm=138 beats=3 style=waltz\nA^ D^ Ev/ A^ F</> D^ Ev/ A^:6\nC</> F</> B/^ Ev/ A^:9", density: "medium", contour: "arch", seed: 5 },
+  { name: "Andalusian cadence (flamenco, A minor)", line: "bpm=96 beats=2 style=arp\n(A^ Gv Fv Ev)*3\nA^:8", density: "busy", contour: "fall", seed: 21 },
+  { name: "Jazz ii-V-I down by whole tones", line: "bpm=100 style=block\n(D<\\>:2 Gv/:2 C</>:4)*3@-M2\nD<\\>:2 Gv/:2 C</>:8", density: "medium", contour: "level", seed: 8, key: "0" },
+  { name: "Twelve-bar blues in sevenths", line: "bpm=112 style=arp\nCv/ Fv/ Cv/ Cv/ | Fv/ Fv/ Cv/ Cv/ | Gv/ Fv/ Cv/ Gv/\nCv/:8", density: "busy", contour: "arch", seed: 12, key: "0" },
+  { name: "Hexatonic dream (film score: L P L P L P)", line: "bpm=66 beats=4 style=arp\nCv LPLPLP\nCv:8", density: "sparse", contour: "arch", seed: 2 },
+  { name: "Octatonic tension (P R P R ...)", line: "bpm=88 beats=2 style=block\nCv PRPRPRPR\nCv:8", density: "medium", contour: "rise", seed: 4 },
+  { name: "Rising by minor thirds (the / line), and home", line: "bpm=90 style=alberti\n(Cv:2 A^:2)*4@+m3\nFv Gv/ Cv:8", density: "medium", contour: "rise", seed: 9 },
+  { name: "Diamonds: the three seventh-chord shapes", line: "bpm=84 beats=2 style=arp\n(C</> A<\\> F</> D<\\>)*2\nE<->:2 A<\\>:2 D<\\>:2 Gv/:2 C</>:8", density: "medium", contour: "arch", seed: 6 },
+  { name: "Lines: fifths, then minor thirds, then major thirds", line: "bpm=80 beats=2 style=block\nC- G- D- A-\nC/ Eb/ F#/ A/\nC\\ C#\\ D\\ Eb\\ Cv:8", density: "sparse", contour: "level", seed: 14 },
+  { name: "Quartal, modern (stacked fifths)", line: "bpm=70 beats=4 style=arp\nC-- F-- Bb-- Eb--\nAb-- Db-- Gv/ C--:8", density: "sparse", contour: "fall", seed: 17 },
+  { name: "Silent Night chords (holiday, waltz)", line: "bpm=144 beats=3 style=waltz\nCv:12 Gv:6 Cv:6 Fv:6 Cv:6 Fv:6 Cv:6\nGv:6 Cv:6 Gv/:6 Cv:12", density: "sparse", contour: "arch", seed: 1 },
+];
+function loadDemo(k) {
+  const d = DEMOS[k];
+  if (!d) return;
+  stop();
+  $("line").value = d.line; $("density").value = d.density; $("contour").value = d.contour; $("seed").value = d.seed;
+  $("key").value = d.key ?? "auto"; song.melody = [];   // a blues's sevenths, or a piece that changes key, would mislead the finder
+  rebuild(); generateMelody(); show(0);
+}
 
 // ---------------------------------------------------------------- export, link
 function exportText() {
@@ -554,7 +589,8 @@ function start() {
   sh.sk.forEach((k, n) => { OFFS[k].push([sh.di[n], sh.dj[n]]); IVS[k].push(sh.iv[n]); });
   IVS = IVS.map((iv) => [...iv].sort((a, b) => a - b));
   $("recipe").innerHTML = '<option value="">insert a progression&hellip;</option>' + RECIPES.map(([n, l], k) => `<option value="${k}">${n}: ${l}</option>`).join("");
-  $("key").innerHTML = '<option value="auto">auto</option>' + NAMES.map((n, k) => `<option value="${k}">${n} major / ${NAMES[(k + 9) % 12]} minor</option>`).join("");
+  $("key").innerHTML = '<option value="auto">find it</option><optgroup label="major">' + NAMES.map((n, k) => `<option value="${k}">${n} major</option>`).join("")
+    + '</optgroup><optgroup label="minor">' + NAMES.map((n, k) => `<option value="${k + 12}">${n} minor</option>`).join("") + "</optgroup>";
   drawPalette();
   if (!location.hash) $("line").value = "bpm=84 beats=4 Cv A^ Fv Gv/ (C</>:2 A<\\>:2)*2@-P5 C-:2 G-:2 Cv:8";
   loadHash();
@@ -589,6 +625,9 @@ function start() {
   for (const id of ["style", "voicing", "bass", "key"]) $(id).onchange = () => { fitCache.clear(); rebuild(); };
   $("clearBtn").onclick = () => { stop(); $("line").value = ""; song.melody = []; rebuild(); };
   $("patApply").onclick = applyPattern;
+  $("demo").innerHTML = '<option value="">load a demo piece&hellip;</option>' + DEMOS.map((d, k) => `<option value="${k}">${d.name}</option>`).join("");
+  $("demo").onchange = () => { loadDemo(Number($("demo").value)); $("demo").value = ""; };
+  $("demoPlay").onclick = () => { loadDemo(Math.floor(Math.random() * DEMOS.length)); playPiece(); };
   $("recipe").onchange = () => {
     const r = RECIPES[Number($("recipe").value)];
     if (!r) return;

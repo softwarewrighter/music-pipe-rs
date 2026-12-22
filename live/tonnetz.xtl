@@ -190,28 +190,41 @@ h:s_hapes := { @ ->
   _ := p_rint! "dj " c_at f_ormat DJ
   "iv " c_at f_ormat h:i_vals @
 }
-## The major scale, as a mask over the 12 pitch classes from its tonic.
+## Scales as masks over the 12 pitch classes from the tonic: major, natural
+## minor, and minor with both sevenths (for finding a minor key: the raised
+## seventh, G# in A minor, is what marks one, in its major chord on the fifth).
 MAJOR := 1 0 1 0 1 1 0 1 0 1 0 1
-## The major key that holds the most of the pitch classes ps (counted as
-## often as they come), the first one's root winning a tie, then the last's:
-## "key TONIC" and each key's score.
-h:k_ey := { ps ->
+MINOR := 1 0 1 1 0 1 0 1 1 0 1 0
+HMINOR := 1 0 1 1 0 1 0 1 1 0 1 1
+## The key that holds the most of the pitch classes ps (counted as often as
+## they come): keys 0-11 major on C..B, 12-23 minor on C..B. A tie goes to
+## the key whose tonic chord opens the piece (r1, minor m1 1 or 0), then to
+## the one that closes it (rl, ml): "key K" and each key's score.
+h:k_ey := { (r1, m1, rl, ml, ps) ->
   ts := (r_ange 12) - 1
-  fit := '+ r_/ (1 + (ps '- t_able ts) m_od 12) s_elect MAJOR
-  score := (4 * fit) + (2 * ts = f_irst ps) + ts = f_irst r_ev ps
+  fmaj := '+ r_/ (1 + (ps '- t_able ts) m_od 12) s_elect MAJOR
+  fmin := '+ r_/ (1 + (ps '- t_able ts) m_od 12) s_elect HMINOR
+  smaj := (4 * fmaj) + ((2 * ts = r1) * 1 - m1) + (ts = rl) * 1 - ml
+  smin := (4 * fmin) + ((2 * ts = r1) * m1) + (ts = rl) * ml
+  score := smaj c_at smin
   k := f_irst g_rade n_eg score
   _ := p_rint! "scores " c_at f_ormat score
   "key " c_at f_ormat k - 1
 }
-## Each of the 12 pitch classes for a melody over chord ps in key t: 2 a
-## chord tone, 1 a scale tone that is not a semitone above a chord tone (an
-## "avoid" note), 0 outside: "fit C0 ... C11".
-h:f_it := { (t, ps) ->
+## Each of the 12 pitch classes for a melody over chord ps in key k: 2 a
+## chord tone, 1 a scale tone, 0 left out: outside the key, a semitone above a
+## chord tone (an "avoid" note), or next to a chord tone the key does not have
+## (G against the G# of E major in A minor): "fit C0 ... C11".
+h:f_it := { (k, ps) ->
   pcs := (r_ange 12) - 1
+  mn := k >= 12
+  t := k m_od 12
   chord := 0 < '+ r_/ ps '= t_able pcs
-  scale := (1 + (pcs - t) m_od 12) s_elect MAJOR
+  scale := (1 + (pcs - t) m_od 12) s_elect (MAJOR * 1 - mn) + MINOR * mn
   avoid := 11 o_- chord
-  "fit " c_at f_ormat (2 * chord) + (1 - chord) * scale * 1 - avoid
+  alt := chord * 1 - scale
+  beside := (1 o_- alt) m_ax 11 o_- alt
+  "fit " c_at f_ormat (2 * chord) + (1 - chord) * scale * (1 - avoid) * 1 - beside
 }
 
 ### Lines in, answers out
@@ -229,10 +242,11 @@ h:c_cells := { @ ->
   _ := p_rint! "p2 " c_at f_ormat p2
   "p3 " c_at f_ormat p3
 }
+h:c_key := { text -> n := h:i_nts text; h:k_ey (1 s_elect n, 2 s_elect n, 3 s_elect n, 4 s_elect n, 4 d_rop n) }
 h:c_fit := { text -> n := h:i_nts text; h:f_it (f_irst n, 1 d_rop n) }
 h:a_nswer := { line ->
   line m_atch "shapes" ? h:s_hapes @
-  (4 t_ake line) m_atch "key " ? h:k_ey h:i_nts 4 d_rop line
+  (4 t_ake line) m_atch "key " ? h:c_key 4 d_rop line
   (4 t_ake line) m_atch "fit " ? h:c_fit 4 d_rop line
   (5 t_ake line) m_atch "grid " ? h:c_grid 5 d_rop line
   (6 t_ake line) m_atch "triad " ? h:t_riad f_irst h:i_nts 6 d_rop line
