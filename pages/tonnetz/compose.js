@@ -106,8 +106,7 @@ function parseLine(text) {
   function mods(t) {
     for (let m; i < text.length;) {
       if (text[i] === "'") { t.oct++; i++; }
-      else if (text[i] === "," && i + 1 < text.length && !/\s/.test(text[i + 1])) { t.oct--; i++; }
-      else if (text[i] === "," && i + 1 >= text.length) { t.oct--; i++; }
+      else if (text[i] === ",") { t.oct--; i++; }          // written right after the chord: an octave down
       else if (text[i] === "!") { t.rootPos = true; i++; }
       else if ((m = /^:(\d+(\.\d+)?)/.exec(text.slice(i)))) { t.beats = Number(m[1]); i += m[0].length; }
       else break;
@@ -428,7 +427,7 @@ function drawTimeline() {
   const total = song.slots.reduce((a, s) => a + s.beats, 0);
   el.innerHTML = song.slots.map((s, k) => `<button class="chip${s.rest ? " rest" : ""}${k === selected ? " now" : ""}" data-k="${k}"
     style="flex:${s.beats} 0 ${Math.max(46, 30 * s.beats)}px" title="${s.rest ? "rest" : s.pitches.map(T.api.noteName).join(" ")} · ${s.beats} beats">
-    ${s.rest ? "&middot;" : `<b>${s.name}</b><small>${s.beats}</small>`}</button>`).join("");
+    ${s.rest ? `&middot;<small>${s.beats} beats</small>` : `<b>${s.name}</b><small>${s.beats} beat${s.beats === 1 ? "" : "s"} &middot; ${T.api.noteName(s.pitches[0])}&ndash;${T.api.noteName(s.pitches.at(-1))}</small>`}</button>`).join("");
   el.querySelectorAll(".chip").forEach((c) => {
     c.onclick = (e) => {
       const k = Number(c.dataset.k), s = song.slots[k];
@@ -519,17 +518,50 @@ function reshapeChord(k) {
   const j = i + (sp ? sp[0].length : 0);
   edit(tx.slice(0, i) + SHAPES[curShape].sym + tx.slice(j), `Chord ${k + 1} is now ${m[1]}${SHAPES[curShape].sym} (${chordName(s.root, curShape)}).`);
 }
+/** Change chord k's own marks in the line: octave (' and ,), beats (:N), root
+ *  position (!), or its root by semitones; its shape stays. */
+function editChord(k, change) {
+  const t = tokenOf(k), s = song.slots[k]; if (!t || !s || s.rest) return;
+  const tx = t.text, m = /^([A-G][#b]?)/.exec(tx.slice(t.a));
+  if (!m) { note("This chord is a P, L or R step: change the chord it starts from, or write it out as a chord."); return; }
+  const i = t.a + m[0].length, sp = SPELL.find(([x]) => tx.startsWith(x, i) && !(x === "m" && /^maj/.test(tx.slice(i))));
+  const j = i + (sp ? sp[0].length : 0);
+  let oct = 0, rootPos = false, beats = null, q = j;
+  for (let mm; q < t.b;) {
+    if (tx[q] === "'") { oct++; q++; } else if (tx[q] === ",") { oct--; q++; } else if (tx[q] === "!") { rootPos = true; q++; }
+    else if ((mm = /^:(\d+(\.\d+)?)/.exec(tx.slice(q)))) { beats = Number(mm[1]); q += mm[0].length; } else break;
+  }
+  let root = s.root - (s.transposed % 12 + 12) % 12;         // the root as written (a repeat may have moved it)
+  const c = { oct, rootPos, beats: beats ?? s.beats, root: (root + 12) % 12 };
+  const what = change(c);
+  const name = NAMES[(c.root + 120) % 12];
+  const marks = (c.oct > 0 ? "'".repeat(c.oct) : ",".repeat(-c.oct)) + (c.rootPos ? "!" : "") + (beats !== null || c.beats !== s.beats ? `:${c.beats}` : "");
+  edit(tx.slice(0, t.a) + name + tx.slice(i, j) + marks + tx.slice(q), `Chord ${k + 1}: ${what}.`);
+  selected = k; drawTimeline();
+}
 function drawChordTools() {
   const s = song.slots[selected], el = $("chordTools");
   if (!s) { el.innerHTML = ""; return; }
   el.innerHTML = `<b>Chord ${selected + 1}: ${s.rest ? "rest" : s.name}</b>
+    ${s.rest ? "" : `<span class="grp">octave <button data-a="up" title="an octave higher (adds ')">&#9650;</button><button data-a="down" title="an octave lower (adds ,)">&#9660;</button></span>
+    <span class="grp">beats <button data-a="shorter">&minus;</button><b>${s.beats}</b><button data-a="longer">+</button></span>
+    <span class="grp">root <button data-a="semidown" title="a semitone lower">&flat;</button><button data-a="semiup" title="a semitone higher">&sharp;</button></span>
+    <label class="dim"><input type="checkbox" data-a="rootpos"${/!/.test($("line").value.slice(s.start, s.end)) ? " checked" : ""}> root position</label>`}
     <button data-a="left" title="Alt+Left">&#9664; Move left</button><button data-a="right" title="Alt+Right">Move right &#9654;</button>
     <button data-a="dup">&#10697; Duplicate</button>
     ${s.rest ? "" : `<button data-a="shape" title="give it the shape picked in 1">Make it ${esc(SHAPES[curShape].sym)} (${chordName(s.root, curShape)})</button>`}
     <button data-a="del" title="Delete or Backspace">&#10005; Delete</button>
     <span class="dim">or drag chords in the timeline to reorder them</span>`;
+  el.querySelectorAll("input[data-a=rootpos]").forEach((x) => (x.onchange = () => editChord(selected, (c) => ((c.rootPos = x.checked), x.checked ? "root position" : "voiced smoothly"))));
   el.querySelectorAll("button").forEach((b) => (b.onclick = () => {
     const a = b.dataset.a;
+    const half = (d) => (c) => ((c.root = (c.root + d + 12) % 12), `now ${NAMES[c.root]}`);
+    if (a === "up") return editChord(selected, (c) => (c.oct++, "an octave higher"));
+    if (a === "down") return editChord(selected, (c) => (c.oct--, "an octave lower"));
+    if (a === "longer") return editChord(selected, (c) => ((c.beats = c.beats + (c.beats < 1 ? 0.5 : 1)), `${c.beats} beats`));
+    if (a === "shorter") return editChord(selected, (c) => ((c.beats = Math.max(0.5, c.beats - (c.beats <= 1 ? 0.5 : 1))), `${c.beats} beats`));
+    if (a === "semiup") return editChord(selected, half(1));
+    if (a === "semidown") return editChord(selected, half(-1));
     if (a === "left") moveChord(selected, -1); else if (a === "right") moveChord(selected, 1);
     else if (a === "del") deleteChord(selected); else if (a === "dup") duplicateChord(selected); else if (a === "shape") reshapeChord(selected);
   }));
