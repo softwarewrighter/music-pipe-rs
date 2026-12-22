@@ -64,6 +64,8 @@
   #timeline .chip.now { background:#4a4320; border-color:#ffe066; }
   #timeline .chip.new { animation: newchip 1.6s ease-out; }
   @keyframes newchip { from { background:#2f6b4a; border-color:#7cffb2; } }
+  #flat.prompt { animation: prompt 2.4s ease-out; }
+  @keyframes prompt { 0%, 40% { box-shadow: 0 0 0 4px #7cffb2, 0 0 24px #7cffb2; } 100% { box-shadow: none; } }
   #note { color:#9fe3bd; font-size:13px; min-height:1.3em; }
   #patPreview code { color:#ffe9a0; }
   #melody { overflow-x:auto; }
@@ -138,7 +140,7 @@
   </section>
 </main>
 <section class="panel wide">
-  <h2>1. Shapes <span>pick one (or press 1 to 9, 0, -, = and [), then click a note on the keyboard &middot; yellow dot: the root</span></h2>
+  <h2>1. Shapes <span>click one to hear it, then click a note on the flat keyboard to put it there (and add it to the line) &middot; keys 1 to 9, 0, -, = and [ pick one &middot; yellow dot: the root</span></h2>
   <div id="palette"></div>
   <div class="bar">
     <label class="dim"><input id="record" type="checkbox" checked> record: a click adds the chord to the line</label>
@@ -259,7 +261,7 @@
   <span>X_eTaL <a href="https://github.com/softwarewrighter/X_eTaL/commit/2a31bf62820c82a638299a63b16f91059d44a9ed">2a31bf6</a></span><span class="sep">&middot;</span>
   <span class="build" data-sha="87258ff">build(max 87258ff 20261221T1801)</span>
 </footer>
-<script type="module" src="tonnetz.js?ts=22"></script>
-<script type="module" src="compose.js?ts=22"></script>
+<script type="module" src="tonnetz.js?ts=24"></script>
+<script type="module" src="compose.js?ts=24"></script>
 </body>
 </html>

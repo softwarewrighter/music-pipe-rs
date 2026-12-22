@@ -389,10 +389,34 @@ function shapeIcon(k, size = 34) {
   return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${svg}</svg>`;
 }
 let curShape = 0;
+let lastPick = null;                            // where the last chord was put by a click: {i, j, pc}
+/** A shape picked in the palette: heard and shown at once, on the last root
+ *  clicked (or the last chord's, or C), so a click is never silent. */
+function previewShape() {
+  const last = song.slots.filter((s) => !s.rest).at(-1);
+  const v = lastPick || (last ? { i: last.anchor[0], j: last.anchor[1], pc: last.root } : { i: 3, j: 1, pc: 0 });
+  sounding(v, curShape);
+  const s = SHAPES[curShape];
+  const fl = $("flat"); fl.classList.remove("prompt"); void fl.offsetWidth; fl.classList.add("prompt");   // look here next
+  note(`${chordName(v.pc, curShape)}: ${s.name} (${s.hint}). Now click a note on the flat keyboard (it glows) to put it there`
+    + ($("record").checked ? " and add it to the line." : " (turn on record to add it to the line)."));
+}
+/** Sound shape k with its root at lattice vertex v, and light it everywhere. */
+function sounding(v, k) {
+  stop();
+  const pitches = voice(v.pc, k, song.slots.filter((s) => !s.rest).at(-1)?.pitches, $("voicing").value, 0);
+  const bass = $("bass").checked ? bassOf(v.pc, pitches[0]) : null;
+  T.shape = shapeVerts(k, v.i, v.j); T.shapePath = [...(T.shapePath || []), [v.i, v.j]].slice(-16);
+  T.api.flat.reveal(v.i, v.j); T.api.flat.draw(); T.api.torus.paint();
+  const all = bass !== null ? [bass, ...pitches] : pitches;
+  T.api.sound(all); T.api.piano.press(all);
+  $("cnow").textContent = chordName(v.pc, k);
+  $("cnotes").textContent = `${SHAPES[k].sym}  ·  ${all.map(T.api.noteName).join(" · ")}`;
+}
 function drawPalette() {
   $("palette").innerHTML = SHAPES.map((s, k) => `<button class="shape${k === curShape ? " on" : ""}" data-k="${k}" title="${s.name}: ${s.hint}. Key ${"1234567890-=["[k]}">
     ${shapeIcon(k)}<span><b>${s.sym}</b> ${s.alt ? `<i>${s.alt === "q" ? "quartal" : s.alt}</i>` : "<i>major</i>"}</span></button>`).join("");
-  document.querySelectorAll("#palette .shape").forEach((b) => (b.onclick = () => { curShape = Number(b.dataset.k); drawPalette(); }));
+  document.querySelectorAll("#palette .shape").forEach((b) => (b.onclick = () => { curShape = Number(b.dataset.k); drawPalette(); previewShape(); }));
 }
 function drawTimeline() {
   const el = $("timeline");
@@ -659,15 +683,9 @@ function start() {
   // the lattice: click a note to put the shape there (and to the line, recording)
   T.onHover = (v) => { T.ghost = v ? shapeVerts(curShape, v.i, v.j) : null; T.api.flat.draw(); };
   T.onPick = (v) => {
-    stop();
-    const pitches = voice(v.pc, curShape, song.slots.at(-1)?.pitches, $("voicing").value, 0);
-    const bass = $("bass").checked ? bassOf(v.pc, pitches[0]) : null;
-    T.shape = shapeVerts(curShape, v.i, v.j); T.shapePath = [...(T.shapePath || []), [v.i, v.j]].slice(-16);
-    T.api.flat.draw(); T.api.torus.paint();
-    const all = bass !== null ? [bass, ...pitches] : pitches;
-    T.api.sound(all); T.api.piano.press(all);
-    $("cnow").textContent = chordName(v.pc, curShape);
-    $("cnotes").textContent = `${SHAPES[curShape].sym}  ·  ${all.map(T.api.noteName).join(" · ")}`;
+    lastPick = v;
+    sounding(v, curShape);
+    if (!$("record").checked) note(`${chordName(v.pc, curShape)}. Turn on record to add it to the line.`);
     if ($("record").checked) {
       const ta = $("line"), b = Number($("recBeats").value), t = token(v.pc, curShape) + (b ? `:${b}` : "");
       edit(ta.value.replace(/\s*$/, "") + " " + t, `Added ${t} at the end.`, { play: false });
@@ -729,7 +747,7 @@ function start() {
   addEventListener("keydown", (e) => {
     if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT" || e.metaKey || e.ctrlKey) return;
     const k = "1234567890-=[".indexOf(e.key);
-    if (k >= 0) { curShape = k; drawPalette(); }
+    if (k >= 0) { curShape = k; drawPalette(); previewShape(); }
     if (e.key === " ") { e.preventDefault(); $("playBtn").click(); }
     if (e.key === "ArrowRight") show(Math.min(song.slots.length - 1, selected + 1), true);
     if (e.key === "ArrowLeft") show(Math.max(0, selected - 1), true);
