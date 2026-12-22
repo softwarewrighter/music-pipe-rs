@@ -162,6 +162,7 @@ function nearestVertex(pc, i0, j0) {
 }
 const shapeVerts = (shape, i, j) => OFFS[shape].map(([a, b]) => [i + a, j + b]);
 const chordName = (root, shape) => NAMES[root] + (SHAPES[shape].alt === "" ? "" : SHAPES[shape].alt === "q" ? "quartal" : SHAPES[shape].alt === "mM" ? "(b3/3)" : SHAPES[shape].alt);
+const esc = (x) => String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const token = (root, shape) => NAMES[root] + SHAPES[shape].sym;
 
 // ---------------------------------------------------------------- the piece
@@ -356,6 +357,7 @@ function show(k, sound = false) {
   if (!s) return;
   selected = k;
   document.querySelectorAll("#timeline .chip").forEach((c) => c.classList.toggle("now", Number(c.dataset.k) === k));
+  if ($("chordTools")) drawChordTools();
   if (s.rest) { T.api.piano.press([]); $("cnow").textContent = "rest"; $("cnotes").textContent = ""; drawMelody(); return; }
   T.shape = s.verts;
   T.shapePath = [...(T.shapePath || []), s.anchor].slice(-16);
@@ -415,9 +417,10 @@ function sounding(v, k) {
   $("cnotes").textContent = `${SHAPES[k].sym}  ·  ${all.map(T.api.noteName).join(" · ")}`;
 }
 function drawPalette() {
-  $("palette").innerHTML = SHAPES.map((s, k) => `<button class="shape${k === curShape ? " on" : ""}" data-k="${k}" title="${s.name}: ${s.hint}. Key ${"1234567890-=["[k]}">
-    ${shapeIcon(k)}<span><b>${s.sym}</b> ${s.alt ? `<i>${s.alt === "q" ? "quartal" : s.alt}</i>` : "<i>major</i>"}</span></button>`).join("");
+  $("palette").innerHTML = SHAPES.map((s, k) => `<button class="shape${k === curShape ? " on" : ""}" data-k="${k}" title="${esc(s.name)}: ${esc(s.hint)}. Key ${"1234567890-=["[k]}">
+    ${shapeIcon(k)}<span><b>${esc(s.sym)}</b> ${s.alt ? `<i>${s.alt === "q" ? "quartal" : s.alt}</i>` : "<i>major</i>"}</span></button>`).join("");
   document.querySelectorAll("#palette .shape").forEach((b) => (b.onclick = () => { curShape = Number(b.dataset.k); drawPalette(); previewShape(); }));
+  if ($("chordTools")) drawChordTools();
 }
 function drawTimeline() {
   const el = $("timeline");
@@ -426,13 +429,110 @@ function drawTimeline() {
   el.innerHTML = song.slots.map((s, k) => `<button class="chip${s.rest ? " rest" : ""}${k === selected ? " now" : ""}" data-k="${k}"
     style="flex:${s.beats} 0 ${Math.max(46, 30 * s.beats)}px" title="${s.rest ? "rest" : s.pitches.map(T.api.noteName).join(" ")} · ${s.beats} beats">
     ${s.rest ? "&middot;" : `<b>${s.name}</b><small>${s.beats}</small>`}</button>`).join("");
-  el.querySelectorAll(".chip").forEach((c) => (c.onclick = (e) => {
-    const k = Number(c.dataset.k), s = song.slots[k];
-    if (e.detail === 2 || e.shiftKey) { playPiece(k); return; }      // double-click: play from here
-    stop(); show(k, true);
-    note(`Chord ${k + 1}: ${s.rest ? "a rest" : s.name}. Double-click it to play from here; its melody is in 4.`);
-  }));
+  el.querySelectorAll(".chip").forEach((c) => {
+    c.onclick = (e) => {
+      const k = Number(c.dataset.k), s = song.slots[k];
+      if (e.detail === 2 || e.shiftKey) { playPiece(k); return; }      // double-click: play from here
+      stop(); show(k, true);
+      note(`Chord ${k + 1}: ${s.rest ? "a rest" : s.name}. Move it, delete it or change its shape with the buttons below; double-click to play from here.`);
+    };
+    // drag a chord onto another to move it there
+    c.draggable = true;
+    c.ondragstart = (e) => { e.dataTransfer.setData("text/plain", c.dataset.k); e.dataTransfer.effectAllowed = "move"; };
+    c.ondragover = (e) => { e.preventDefault(); c.classList.add("drop"); };
+    c.ondragleave = () => c.classList.remove("drop");
+    c.ondrop = (e) => { e.preventDefault(); c.classList.remove("drop"); moveTo(Number(e.dataTransfer.getData("text/plain")), Number(c.dataset.k)); };
+  });
+  drawChordTools();
   $("length").textContent = `${song.slots.length} chords, ${total} beats, ${(total * 60 / Number($("tempo").value)).toFixed(0)} s`;
+}
+// ---------------------------------------------------------------- one chord: move, delete, change
+// A chord in the timeline is a piece of the line's text: these edit that text
+// (through edit(), so Undo works and the change is heard). A chord inside a
+// repeat ( ... )*3 is one piece of text for every time round.
+function tokenOf(k) {
+  const s = song.slots[k], text = $("line").value;
+  if (!s) return null;
+  const top = topTokens(text).find(([a, b]) => a <= s.start && s.end <= b);
+  const inGroup = top && !(top[0] === s.start && top[1] === s.end);
+  return { a: s.start, b: s.end, top, inGroup, text };
+}
+function cut(text, a, b) {                      // take text a..b out, with one side's spaces
+  let x = a, y = b;
+  while (y < text.length && text[y] === " ") y++;
+  if (y === b) while (x > 0 && text[x - 1] === " ") x--;
+  return text.slice(0, x) + text.slice(y);
+}
+function deleteChord(k) {
+  const t = tokenOf(k); if (!t) return;
+  const what = t.text.slice(t.a, t.b);
+  edit(cut(t.text, t.a, t.b), `Deleted ${what}${t.inGroup ? " (from inside a repeat: every time round)" : ""}.`, { play: false });
+  selected = Math.max(0, Math.min(k, song.slots.length - 1)); show(selected); drawTimeline();
+}
+function duplicateChord(k) {
+  const t = tokenOf(k); if (!t) return;
+  const what = t.text.slice(t.a, t.b);
+  edit(t.text.slice(0, t.b) + " " + what + t.text.slice(t.b), `Duplicated ${what}.`);
+  selected = k + 1; drawTimeline();
+}
+/** Move chord k one place left (-1) or right (+1): swap its text with its
+ *  neighbour's (at the top of the line, a whole repeat counts as one). */
+function moveChord(k, dir) {
+  const t = tokenOf(k); if (!t) return;
+  const [a, b] = t.inGroup ? [t.a, t.b] : t.top;
+  const toks = t.inGroup ? [] : topTokens(t.text).filter(([x, y]) => !/^\w+=/.test(t.text.slice(x, y)));
+  let n;
+  if (t.inGroup) {                               // inside a repeat: swap with the neighbour in the same group
+    const order = [...new Map(song.slots.filter((x) => x.start >= t.top[0] && x.end <= t.top[1]).map((x) => [x.start, x])).values()]
+      .sort((p, q) => p.start - q.start);
+    const at = order.findIndex((x) => x.start === t.a), o = order[at + dir];
+    if (!o) { note("It is already at that end of its repeat."); return; }
+    n = [o.start, o.end];
+  } else {
+    const at = toks.findIndex(([x, y]) => x === a && y === b), o = toks[at + dir];
+    if (!o) { note(`It is already the ${dir < 0 ? "first" : "last"} chord.`); return; }
+    n = o;
+  }
+  const [p, q] = dir < 0 ? [n, [a, b]] : [[a, b], n];
+  const tx = t.text, A = tx.slice(p[0], p[1]), B = tx.slice(q[0], q[1]);
+  edit(tx.slice(0, p[0]) + B + tx.slice(p[1], q[0]) + A + tx.slice(q[1]), `Moved ${tx.slice(a, b)} ${dir < 0 ? "left" : "right"}.`);
+  selected = Math.max(0, Math.min(song.slots.length - 1, k + dir)); drawTimeline();
+}
+/** Drag and drop: chord `from` goes in front of chord `to`. */
+function moveTo(from, to) {
+  if (from === to) return;
+  const f = tokenOf(from), g = tokenOf(to); if (!f || !g) return;
+  const [a, b] = f.inGroup ? [f.a, f.b] : f.top, [c] = g.inGroup ? [g.a] : g.top;
+  if (c >= a && c < b) return;
+  const tx = f.text, piece = tx.slice(a, b);
+  let out;
+  if (c < a) out = tx.slice(0, c) + piece + " " + cut(tx.slice(c), a - c, b - c);
+  else { const rest = cut(tx, a, b), shift = (tx.length - rest.length); out = rest.slice(0, c - shift) + piece + " " + rest.slice(c - shift); }
+  edit(out.replace(/ +\n/g, "\n"), `Moved ${piece}.`);
+}
+/** Give chord k the shape picked in 1 (its root, beats and marks stay). */
+function reshapeChord(k) {
+  const t = tokenOf(k), s = song.slots[k]; if (!t || !s || s.rest) return;
+  const tx = t.text, m = /^([A-G][#b]?)/.exec(tx.slice(t.a));
+  if (!m) { note("P, L and R steps take their shape from the chord before; change that one."); return; }
+  const i = t.a + m[0].length, sp = SPELL.find(([x]) => tx.startsWith(x, i) && !(x === "m" && /^maj/.test(tx.slice(i))));
+  const j = i + (sp ? sp[0].length : 0);
+  edit(tx.slice(0, i) + SHAPES[curShape].sym + tx.slice(j), `Chord ${k + 1} is now ${m[1]}${SHAPES[curShape].sym} (${chordName(s.root, curShape)}).`);
+}
+function drawChordTools() {
+  const s = song.slots[selected], el = $("chordTools");
+  if (!s) { el.innerHTML = ""; return; }
+  el.innerHTML = `<b>Chord ${selected + 1}: ${s.rest ? "rest" : s.name}</b>
+    <button data-a="left" title="Alt+Left">&#9664; Move left</button><button data-a="right" title="Alt+Right">Move right &#9654;</button>
+    <button data-a="dup">&#10697; Duplicate</button>
+    ${s.rest ? "" : `<button data-a="shape" title="give it the shape picked in 1">Make it ${esc(SHAPES[curShape].sym)} (${chordName(s.root, curShape)})</button>`}
+    <button data-a="del" title="Delete or Backspace">&#10005; Delete</button>
+    <span class="dim">or drag chords in the timeline to reorder them</span>`;
+  el.querySelectorAll("button").forEach((b) => (b.onclick = () => {
+    const a = b.dataset.a;
+    if (a === "left") moveChord(selected, -1); else if (a === "right") moveChord(selected, 1);
+    else if (a === "del") deleteChord(selected); else if (a === "dup") duplicateChord(selected); else if (a === "shape") reshapeChord(selected);
+  }));
 }
 function drawMelody() {
   const s = song.slots[selected], st = song.melody[selected];
@@ -757,8 +857,11 @@ function start() {
     const k = "1234567890-=[".indexOf(e.key);
     if (k >= 0) { curShape = k; drawPalette(); previewShape(); }
     if (e.key === " ") { e.preventDefault(); $("playBtn").click(); }
-    if (e.key === "ArrowRight") show(Math.min(song.slots.length - 1, selected + 1), true);
-    if (e.key === "ArrowLeft") show(Math.max(0, selected - 1), true);
+    if (e.altKey && e.key === "ArrowRight") { e.preventDefault(); moveChord(selected, 1); return; }
+    if (e.altKey && e.key === "ArrowLeft") { e.preventDefault(); moveChord(selected, -1); return; }
+    if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); deleteChord(selected); return; }
+    if (e.key === "ArrowRight") { show(Math.min(song.slots.length - 1, selected + 1), true); drawChordTools(); }
+    if (e.key === "ArrowLeft") { show(Math.max(0, selected - 1), true); drawChordTools(); }
   });
   window.composer = { song, parseLine, evaluate, exportText, SHAPES, OFFS: () => OFFS, IVS: () => IVS };
 }
