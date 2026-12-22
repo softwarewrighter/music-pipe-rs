@@ -62,6 +62,10 @@
   #timeline .chip small { color:var(--dim); font-size:11px; }
   #timeline .chip.rest { opacity:.55; }
   #timeline .chip.now { background:#4a4320; border-color:#ffe066; }
+  #timeline .chip.new { animation: newchip 1.6s ease-out; }
+  @keyframes newchip { from { background:#2f6b4a; border-color:#7cffb2; } }
+  #note { color:#9fe3bd; font-size:13px; min-height:1.3em; }
+  #patPreview code { color:#ffe9a0; }
   #melody { overflow-x:auto; }
   #melody table { border-collapse:collapse; font-size:12px; }
   #melody th { color:var(--dim); font-weight:500; padding:0 6px; text-align:right; white-space:nowrap; }
@@ -94,19 +98,25 @@
   <p>Chords as <b>shapes</b> on Euler's lattice: triangles, lines and diamonds. Pick a shape, click a note on the keyboard to
   put its root there, or write a line in the notation below: a root letter and a shape (<code>C^ Fv G- Bb&lt;/&gt;</code>),
   octave marks, beats, repeats that shift. Then give it a melody from the notes that fit. <span id="status">Starting X_eTaL&hellip;</span></p>
+<div class="bar" style="margin:10px 0 0;padding:8px 12px;background:#1b2233;border:1px solid #33405e;border-radius:8px;max-width:1100px">
+  <b>Start from</b> <select id="demo" style="min-width:24em"></select>
+  <button id="demoPlay">&#127922; a random demo</button>
+  <span class="dim">loads it into the line below (and plays it); Undo brings back what was there</span>
+</div>
 <details id="howto" open style="margin:10px 0 0;max-width:1100px">
   <summary style="cursor:pointer;color:#9cc1ff">How to compose here</summary>
-  <ol style="margin:6px 0 0;color:var(--ink);line-height:1.55">
-    <li><b>Start from a demo</b>: pick one in <select id="demo" style="padding:2px 6px"></select> or
-      <button id="demoPlay" style="padding:2px 8px">&#127922; play a random one</button>, listen, then change it.</li>
-    <li><b>Add chords by clicking</b>: choose a shape in <i>1. Shapes</i> (a triangle is a major or minor chord, a line or a diamond something richer),
-      then click a note on the flat keyboard. It plays there; with <i>record</i> on it is added to the line.</li>
-    <li><b>Or type them</b> in <i>2. The line</i>: <code>Cv A^ Fv Gv/</code> is C, A minor, F, G7. <code>:2</code> after a chord makes it 2 beats,
-      <code>'</code> lifts it an octave. Press <kbd>Space</kbd> (outside the text box) or <b>Play</b> to hear it. "The shapes &amp; the notation" lists everything.</li>
-    <li><b>Grow it with patterns</b> in <i>3</i>: repeat the last chords, moved up a fifth or a whole tone each time, or insert a ready-made progression.</li>
-    <li><b>Give it a tune</b> in <i>4</i>: <b>Write a melody</b> (try <b>New</b> for another), or click a chord in the timeline and click notes into its grid:
-      only the notes that fit are offered, chord tones in yellow.</li>
-    <li><b>Keep it</b> in <i>5</i>: <b>Copy link</b> saves everything in the address, or copy the <code>seq</code> commands to make a MIDI and a WAV.</li>
+  <p style="margin:6px 0 4px;color:var(--ink)"><b>The line (2) is the piece.</b> Every control edits that text, and <b>Play</b> plays all of it from the
+  start. With <i>hear each change</i> on, every change plays at once from the chord where it changed (the new chords flash green), so you
+  hear it straight away. <b>Undo</b> takes a change back.</p>
+  <ol style="margin:4px 0 0;color:var(--ink);line-height:1.55">
+    <li><b>Choose a starting point</b> in <b>Start from</b> above: an empty line, or one of the demos (it loads and plays).</li>
+    <li><b>Add chords</b> by clicking: pick a shape in <i>1</i>, click a note on the flat keyboard; it sounds and is added to the end of the line.
+      Or type in the line: <code>Cv A^ Fv Gv/</code> is C, A minor, F, G7 (Ctrl+Enter plays it).</li>
+    <li><b>Grow it</b> in <i>3</i>: choose what to repeat, how often and how far to move it; the grey line tells you what <b>Apply</b> will write.
+      Or choose a progression and <b>Add at the end</b> (or <b>Replace the line</b>).</li>
+    <li><b>Change the sound</b> anywhere: style, tempo, voicing. You hear it from the chord playing (or the one picked).</li>
+    <li><b>Give it a tune</b> in <i>4</i>: <b>Write a melody</b>, <b>New</b> for another; or pick a chord in the timeline and click notes into its grid.</li>
+    <li><b>Keep it</b> in <i>5</i>: a link, or the <code>seq</code> commands for a MIDI file and a WAV.</li>
   </ol>
 </details>
 <p id="newer" hidden style="margin:0 20px 10px;padding:8px 12px;background:#3a3216;border:1px solid #8a7420;border-radius:6px;color:#ffe9a0"></p>
@@ -141,8 +151,12 @@
   <h2>2. The line <span>the progression, as text: edit it, share it &middot; Ctrl+Enter plays</span></h2>
   <textarea id="line" spellcheck="false" autocomplete="off"></textarea>
   <div id="lineErr"></div>
+  <div id="note"></div>
   <div class="bar">
     <button id="playBtn">&#9654; Play</button>
+    <button id="fromSel" title="play from the chord picked in the timeline">&#9654; From the picked chord</button>
+    <label class="dim" title="after every change (Apply, Add, a new melody, a setting) play from where it changed"><input id="hear" type="checkbox" checked> hear each change</label>
+    <button id="undoBtn">&#8630; Undo</button>
     <label class="dim"><input id="loopC" type="checkbox"> loop</label>
     <label class="dim">tempo <input id="tempo" type="range" min="40" max="180" value="84"> <span id="bpm">84</span> beats/min</label>
     <label class="dim">style <select id="style"><option value="block">block chords</option><option value="arp">arpeggio</option><option value="alberti">Alberti bass</option><option value="waltz">waltz (oom-pah-pah)</option></select></label>
@@ -163,8 +177,7 @@
 <section class="panel wide">
   <h2>3. Patterns <span>higher-order: a phrase again and again, moved each time</span></h2>
   <div class="bar">
-    repeat <select id="patN"><option value="1">the last chord</option><option value="2" selected>the last 2</option><option value="3">the last 3</option><option value="4">the last 4</option><option value="6">the last 6</option><option value="8">the last 8</option></select>
-    <span class="dim">(or the text you select)</span>
+    repeat <select id="patN"><option value="1">the last chord</option><option value="2" selected>the last 2 chords</option><option value="3">the last 3 chords</option><option value="4">the last 4 chords</option><option value="6">the last 6 chords</option><option value="8">the last 8 chords</option><option value="sel">the text selected in the line</option></select>
     &times; <select id="patTimes"><option>2</option><option selected>3</option><option>4</option><option>6</option><option>8</option></select>
     moving it <select id="patShift">
       <option value="">nowhere (repeat)</option><option value="+P5">a fifth up (one step &rarr;)</option><option value="-P5">a fifth down (one step &larr;)</option>
@@ -172,7 +185,11 @@
       <option value="+M3">a major third up</option><option value="-M3">a major third down (\)</option>
       <option value="+M2" selected>a whole tone up</option><option value="-M2">a whole tone down</option><option value="+m2">a semitone up</option><option value="-m2">a semitone down</option></select>
     <button id="patApply">Apply</button>
+  </div>
+  <div id="patPreview" class="tag" style="margin-top:6px"></div>
+  <div class="bar">
     <select id="recipe"></select>
+    <button id="recipeAdd">Add at the end</button><button id="recipeReplace">Replace the line</button>
   </div>
 </section>
 <section class="panel wide">
@@ -242,7 +259,7 @@
   <span>X_eTaL <a href="https://github.com/softwarewrighter/X_eTaL/commit/2a31bf62820c82a638299a63b16f91059d44a9ed">2a31bf6</a></span><span class="sep">&middot;</span>
   <span class="build" data-sha="8f99357">build(max 8f99357 20261221T1754)</span>
 </footer>
-<script type="module" src="tonnetz.js?ts=20"></script>
-<script type="module" src="compose.js?ts=20"></script>
+<script type="module" src="tonnetz.js?ts=22"></script>
+<script type="module" src="compose.js?ts=22"></script>
 </body>
 </html>

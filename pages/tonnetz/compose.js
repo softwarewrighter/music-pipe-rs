@@ -405,7 +405,7 @@ function drawTimeline() {
     const k = Number(c.dataset.k), s = song.slots[k];
     if (e.detail === 2 || e.shiftKey) { playPiece(k); return; }      // double-click: play from here
     stop(); show(k, true);
-    const ta = $("line"); ta.focus(); ta.setSelectionRange(s.start, s.end);
+    note(`Chord ${k + 1}: ${s.rest ? "a rest" : s.name}. Double-click it to play from here; its melody is in 4.`);
   }));
   $("length").textContent = `${song.slots.length} chords, ${total} beats, ${(total * 60 / Number($("tempo").value)).toFixed(0)} s`;
 }
@@ -489,17 +489,63 @@ function topTokens(text) {
   }
   return out;
 }
-function applyPattern() {
-  const ta = $("line"), text = ta.value, n = Number($("patN").value), times = Number($("patTimes").value), sh = $("patShift").value;
-  let a = ta.selectionStart, b = ta.selectionEnd;
-  if (a === b) {
+// What Apply will do: the chords it takes (the last N, or the text selected in
+// the line when "the selected text" is chosen) and what it puts there.
+function patternPlan() {
+  const ta = $("line"), text = ta.value, n = $("patN").value, times = Number($("patTimes").value), sh = $("patShift").value;
+  let a, b;
+  if (n === "sel") {
+    a = ta.selectionStart; b = ta.selectionEnd;
+    if (a === b) return { error: "Select some chords in the line first (drag across them)." };
+  } else {
     const toks = topTokens(text).filter(([s, e]) => !/^\w+=/.test(text.slice(s, e)));
-    if (!toks.length) return;
-    a = toks[Math.max(0, toks.length - n)][0]; b = toks[toks.length - 1][1];
+    if (!toks.length) return { error: "The line has no chords yet." };
+    a = toks[Math.max(0, toks.length - Number(n))][0]; b = toks[toks.length - 1][1];
   }
-  const body = text.slice(a, b).trim();
-  ta.value = text.slice(0, a) + `(${body})*${times}${sh ? "@" + sh : ""}` + text.slice(b);
-  rebuild();
+  const body = text.slice(a, b).trim(), out = `(${body})*${times}${sh ? "@" + sh : ""}`;
+  return { a, b, body, out, text: text.slice(0, a) + out + text.slice(b) };
+}
+function previewPattern() {
+  const p = patternPlan(), esc = (x) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  $("patPreview").innerHTML = p.error ? `<span class="dim">${p.error}</span>`
+    : `Apply turns <code>${esc(p.body)}</code> into <code>${esc(p.out)}</code>`;
+}
+function applyPattern() {
+  const p = patternPlan();
+  if (p.error) { note(p.error); return; }
+  edit(p.text, `Repeated ${p.body} ${$("patTimes").value} times${$("patShift").value ? ", moved " + $("patShift").selectedOptions[0].text : ""}.`);
+}
+// Every change to the line goes through here: it can be undone, the chords it
+// made flash in the timeline, and (with "hear each change") it plays from there.
+const undoStack = [];
+function edit(text, message, { play = true } = {}) {
+  const ta = $("line"), old = ta.value;
+  if (text === old) return;
+  undoStack.push(old); if (undoStack.length > 100) undoStack.shift();
+  ta.value = text; rebuild();
+  if (song.error) { note(`That made the line unreadable: ${song.error.message}`); return; }
+  let at = 0; while (at < old.length && old[at] === text[at]) at++;
+  let k = song.slots.findIndex((s) => s.end > at); if (k < 0) k = Math.max(0, song.slots.length - 1);
+  flash(k);
+  const hear = play && $("hear").checked;
+  note(message + (hear ? ` Playing from chord ${k + 1}.` : ` Press Play, or double-click chord ${k + 1}, to hear it.`));
+  if (hear) playPiece(k); else show(k);
+}
+function undo() {
+  const t = undoStack.pop();
+  if (t === undefined) { note("Nothing to undo."); return; }
+  const ta = $("line"), cur = ta.value;
+  ta.value = t; rebuild();
+  let at = 0; while (at < t.length && t[at] === cur[at]) at++;
+  const k = Math.max(0, song.slots.findIndex((s) => s.end > at));
+  note("Undone." + ($("hear").checked ? ` Playing from chord ${k + 1}.` : ""));
+  if ($("hear").checked) playPiece(k);
+}
+function note(text) { $("note").textContent = text; }
+function flash(from) {
+  document.querySelectorAll("#timeline .chip").forEach((c) => {
+    if (Number(c.dataset.k) >= from) { c.classList.remove("new"); void c.offsetWidth; c.classList.add("new"); }
+  });
 }
 const RECIPES = [
   ["Pop: I V vi IV", "Cv Gv A^ Fv"],
@@ -534,13 +580,25 @@ const DEMOS = [
   { name: "Quartal, modern (stacked fifths)", line: "bpm=70 beats=4 style=arp\nC-- F-- Bb-- Eb--\nAb-- Db-- Gv/ C--:8", density: "sparse", contour: "fall", seed: 17 },
   { name: "Silent Night chords (holiday, waltz)", line: "bpm=144 beats=3 style=waltz\nCv:12 Gv:6 Cv:6 Fv:6 Cv:6 Fv:6 Cv:6\nGv:6 Cv:6 Gv/:6 Cv:12", density: "sparse", contour: "arch", seed: 1 },
 ];
+const WELCOME = { name: "the welcome piece (pop, sevenths, a moving pair, lines)", line: "bpm=84 beats=4 Cv A^ Fv Gv/ (C</>:2 A<\\>:2)*2@-P5 C-:2 G-:2 Cv:8", density: "medium", contour: "arch", seed: 7 };
+function loadEmpty() {
+  stop();
+  if ($("line").value.trim()) undoStack.push($("line").value);
+  $("line").value = "bpm=90 beats=4\n"; song.melody = []; rebuild();
+  T.shape = null; T.api.flat.draw(); T.api.torus.paint(); T.api.piano.press([]);
+  note("An empty line. Pick a shape in 1 and click notes on the keyboard, or type chords such as Cv A^ Fv Gv/.");
+  $("line").focus();
+}
 function loadDemo(k) {
-  const d = DEMOS[k];
+  const d = k === "welcome" ? WELCOME : DEMOS[k];
   if (!d) return;
   stop();
+  if ($("line").value.trim()) undoStack.push($("line").value);
   $("line").value = d.line; $("density").value = d.density; $("contour").value = d.contour; $("seed").value = d.seed;
   $("key").value = d.key ?? "auto"; song.melody = [];   // a blues's sevenths, or a piece that changes key, would mislead the finder
   rebuild(); generateMelody(); show(0);
+  note(`Loaded "${d.name}".` + ($("hear").checked ? " Playing it." : " Press Play to hear it."));
+  if ($("hear").checked) playPiece(0);
 }
 
 // ---------------------------------------------------------------- export, link
@@ -592,11 +650,11 @@ function start() {
   $("key").innerHTML = '<option value="auto">find it</option><optgroup label="major">' + NAMES.map((n, k) => `<option value="${k}">${n} major</option>`).join("")
     + '</optgroup><optgroup label="minor">' + NAMES.map((n, k) => `<option value="${k + 12}">${n} minor</option>`).join("") + "</optgroup>";
   drawPalette();
-  if (!location.hash) $("line").value = "bpm=84 beats=4 Cv A^ Fv Gv/ (C</>:2 A<\\>:2)*2@-P5 C-:2 G-:2 Cv:8";
+  if (!location.hash) $("line").value = WELCOME.line;
   loadHash();
   rebuild();
   if (!song.melody.some((st) => st.some((v) => v))) generateMelody();
-  show(0);
+  show(0); previewPattern();
 
   // the lattice: click a note to put the shape there (and to the line, recording)
   T.onHover = (v) => { T.ghost = v ? shapeVerts(curShape, v.i, v.j) : null; T.api.flat.draw(); };
@@ -612,32 +670,53 @@ function start() {
     $("cnotes").textContent = `${SHAPES[curShape].sym}  ·  ${all.map(T.api.noteName).join(" · ")}`;
     if ($("record").checked) {
       const ta = $("line"), b = Number($("recBeats").value), t = token(v.pc, curShape) + (b ? `:${b}` : "");
-      ta.value = ta.value.replace(/\s*$/, "") + " " + t;
-      rebuild(); selected = song.slots.length - 1; drawTimeline(); drawMelody();
+      edit(ta.value.replace(/\s*$/, "") + " " + t, `Added ${t} at the end.`, { play: false });
+      selected = song.slots.length - 1; drawTimeline(); drawMelody(); flash(selected);
     }
   };
 
   let typing = null;
-  $("line").addEventListener("input", () => { clearTimeout(typing); typing = setTimeout(rebuild, 250); });
+  $("line").addEventListener("input", () => {
+    clearTimeout(typing);
+    typing = setTimeout(() => { rebuild(); if (!song.error) note("Typed changes are read as you go: Ctrl+Enter plays the line, or double-click a chord to play from it."); }, 250);
+  });
   $("line").addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { rebuild(); playPiece(); } });
   $("playBtn").onclick = () => (player.on ? stop() : playPiece());
-  $("tempo").oninput = () => { $("bpm").textContent = $("tempo").value; drawTimeline(); saveHash(); };
-  for (const id of ["style", "voicing", "bass", "key"]) $(id).onchange = () => { fitCache.clear(); rebuild(); };
-  $("clearBtn").onclick = () => { stop(); $("line").value = ""; song.melody = []; rebuild(); };
-  $("patApply").onclick = applyPattern;
-  $("demo").innerHTML = '<option value="">load a demo piece&hellip;</option>' + DEMOS.map((d, k) => `<option value="${k}">${d.name}</option>`).join("");
-  $("demo").onchange = () => { loadDemo(Number($("demo").value)); $("demo").value = ""; };
-  $("demoPlay").onclick = () => { loadDemo(Math.floor(Math.random() * DEMOS.length)); playPiece(); };
-  $("recipe").onchange = () => {
-    const r = RECIPES[Number($("recipe").value)];
-    if (!r) return;
-    const ta = $("line");
-    ta.value = (ta.value.trim() ? ta.value.replace(/\s*$/, "") + "\n" : "") + r[1];
-    $("recipe").value = ""; rebuild();
+  const reHear = (what) => {
+    if (player.on) { playPiece(Math.max(0, player.mark - 1)); note(`${what}: playing on from here.`); }
+    else if ($("hear").checked) { playPiece(selected); note(`${what}: playing from chord ${selected + 1}.`); }
   };
-  $("genAll").onclick = () => generateMelody();
-  $("genOne").onclick = () => generateMelody(selected);
-  $("dice").onclick = () => { $("seed").value = 1 + Math.floor(Math.random() * 9999); generateMelody(); };
+  $("tempo").oninput = () => { $("bpm").textContent = $("tempo").value; drawTimeline(); saveHash(); };
+  $("tempo").onchange = () => reHear(`Tempo ${$("tempo").value}`);
+  for (const id of ["style", "voicing", "bass", "key"]) $(id).onchange = () => { fitCache.clear(); rebuild(); reHear("Changed"); };
+  $("clearBtn").onclick = () => { stop(); edit("", "Cleared (Undo brings it back).", { play: false }); song.melody = []; };
+  $("patApply").onclick = applyPattern;
+  $("demo").innerHTML = '<option value="">choose&hellip;</option><option value="empty">an empty line</option>'
+    + `<option value="welcome">${WELCOME.name}</option><optgroup label="demo pieces">`
+    + DEMOS.map((d, k) => `<option value="${k}">${d.name}</option>`).join("") + "</optgroup>";
+  $("demo").onchange = () => {
+    const v = $("demo").value;
+    if (v === "empty") loadEmpty(); else if (v === "welcome") loadDemo("welcome"); else if (v !== "") loadDemo(Number(v));
+    $("demo").value = "";
+  };
+  $("demoPlay").onclick = () => loadDemo(Math.floor(Math.random() * DEMOS.length));
+  const recipe = () => RECIPES[Number($("recipe").value)];
+  $("recipeAdd").onclick = () => {
+    const r = recipe(); if (!r) { note("Choose a progression in the menu first."); return; }
+    const t = $("line").value;
+    edit((t.trim() ? t.replace(/\s*$/, "") + "\n" : "") + r[1], `Added "${r[0]}" at the end.`);
+  };
+  $("recipeReplace").onclick = () => {
+    const r = recipe(); if (!r) { note("Choose a progression in the menu first."); return; }
+    edit(r[1], `The line is now "${r[0]}".`);
+  };
+  for (const id of ["patN", "patTimes", "patShift"]) $(id).onchange = previewPattern;
+  for (const ev of ["select", "keyup", "mouseup", "input"]) $("line").addEventListener(ev, () => $("patN").value === "sel" && previewPattern());
+  $("undoBtn").onclick = undo;
+  $("genAll").onclick = () => { generateMelody(); note("A new melody for the whole piece."); if ($("hear").checked) playPiece(0); };
+  $("genOne").onclick = () => { generateMelody(selected); note(`A new melody for chord ${selected + 1}.`); if ($("hear").checked) playPiece(selected); };
+  $("dice").onclick = () => { $("seed").value = 1 + Math.floor(Math.random() * 9999); generateMelody(); note(`Melody seed ${$("seed").value}.`); if ($("hear").checked) playPiece(0); };
+  $("fromSel").onclick = () => playPiece(selected);
   $("melClear").onclick = () => { song.melody.forEach((st) => st.fill(0)); drawMelody(); saveHash(); };
   $("melClearOne").onclick = () => { song.melody[selected]?.fill(0); drawMelody(); saveHash(); };
   $("exportBtn").onclick = () => { $("exportOut").textContent = exportText(); $("exportBox").hidden = false; };
