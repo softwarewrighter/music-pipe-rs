@@ -396,11 +396,15 @@ let lastPick = null;                            // where the last chord was put 
 function previewShape() {
   const last = song.slots.filter((s) => !s.rest).at(-1);
   const v = lastPick || (last ? { i: last.anchor[0], j: last.anchor[1], pc: last.root } : { i: 3, j: 1, pc: 0 });
-  sounding(v, curShape);
-  const s = SHAPES[curShape];
+  const s = SHAPES[curShape], name = chordName(v.pc, curShape);
   const fl = $("flat"); fl.classList.remove("prompt"); void fl.offsetWidth; fl.classList.add("prompt");   // look here next
-  note(`${chordName(v.pc, curShape)}: ${s.name} (${s.hint}). Now click a note on the Tonnetz lattice (it glows) or a piano key to put it there`
-    + ($("record").checked ? " and add it to the line." : " (turn on record to add it to the line)."));
+  if ($("record").checked) {                    // a shape click adds it, on the current root
+    T.onPick({ i: v.i, j: v.j, pc: v.pc });
+    note(`Added ${name} (${s.name}) at the end. Click another shape to add it on the same root, or click a note on the Tonnetz lattice (it glows) or a piano key to add this shape on that note.`);
+  } else {
+    sounding(v, curShape);
+    note(`${name}: ${s.name} (${s.hint}). Record is off, so nothing was added; click a note on the lattice or a piano key to hear it there.`);
+  }
 }
 /** Sound shape k with its root at lattice vertex v, and light it everywhere. */
 function sounding(v, k) {
@@ -739,6 +743,7 @@ const DEMOS = [
 ];
 const WELCOME = { name: "the welcome piece (pop, sevenths, a moving pair, lines)", line: "bpm=84 beats=4 Cv A^ Fv Gv/ (C</>:2 A<\\>:2)*2@-P5 C-:2 G-:2 Cv:8", density: "medium", contour: "arch", seed: 7 };
 function loadEmpty() {
+  lastPick = null;
   stop();
   if ($("line").value.trim()) undoStack.push($("line").value);
   $("line").value = "bpm=90 beats=4\n"; song.melody = []; rebuild();
@@ -747,6 +752,7 @@ function loadEmpty() {
   $("line").focus();
 }
 function loadDemo(k) {
+  lastPick = null;
   const d = k === "welcome" ? WELCOME : DEMOS[k];
   if (!d) return;
   stop();
