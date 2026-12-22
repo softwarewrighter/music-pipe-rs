@@ -398,13 +398,14 @@ function previewShape() {
   sounding(v, curShape);
   const s = SHAPES[curShape];
   const fl = $("flat"); fl.classList.remove("prompt"); void fl.offsetWidth; fl.classList.add("prompt");   // look here next
-  note(`${chordName(v.pc, curShape)}: ${s.name} (${s.hint}). Now click a note on the flat keyboard (it glows) to put it there`
+  note(`${chordName(v.pc, curShape)}: ${s.name} (${s.hint}). Now click a note on the Tonnetz lattice (it glows) or a piano key to put it there`
     + ($("record").checked ? " and add it to the line." : " (turn on record to add it to the line)."));
 }
 /** Sound shape k with its root at lattice vertex v, and light it everywhere. */
 function sounding(v, k) {
   stop();
-  const pitches = voice(v.pc, k, song.slots.filter((s) => !s.rest).at(-1)?.pitches, $("voicing").value, 0);
+  const prev = v.near ? [v.near, v.near + 4, v.near + 7] : song.slots.filter((s) => !s.rest).at(-1)?.pitches;
+  const pitches = voice(v.pc, k, prev, $("voicing").value, 0);
   const bass = $("bass").checked ? bassOf(v.pc, pitches[0]) : null;
   T.shape = shapeVerts(k, v.i, v.j); T.shapePath = [...(T.shapePath || []), [v.i, v.j]].slice(-16);
   T.api.flat.reveal(v.i, v.j); T.api.flat.draw(); T.api.torus.paint();
@@ -682,6 +683,13 @@ function start() {
 
   // the lattice: click a note to put the shape there (and to the line, recording)
   T.onHover = (v) => { T.ghost = v ? shapeVerts(curShape, v.i, v.j) : null; T.api.flat.draw(); };
+  // a piano key: its note is the root, at the lattice place nearest the last
+  // chord, voiced round the key that was pressed
+  T.onPianoKey = (m) => {
+    const last = song.slots.filter((x) => !x.rest).at(-1), a = lastPick || (last ? { i: last.anchor[0], j: last.anchor[1] } : { i: 3, j: 1 });
+    const v = nearestVertex(m % 12, a.i, a.j);
+    T.onPick({ i: v.i, j: v.j, pc: m % 12, near: m });
+  };
   T.onPick = (v) => {
     lastPick = v;
     sounding(v, curShape);

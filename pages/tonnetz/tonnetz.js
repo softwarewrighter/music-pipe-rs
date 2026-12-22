@@ -199,7 +199,7 @@ const flat = (() => {
       tri([[X(i, j), Y(i, j)], [X(i + 1, j), Y(i + 1, j)], [X(i, j + 1), Y(i, j + 1)]], shade(at(G, G.up, i, j), G, i, j, true), "#2b3142");
       tri([[X(i + 1, j), Y(i + 1, j)], [X(i, j + 1), Y(i, j + 1)], [X(i + 1, j + 1), Y(i + 1, j + 1)]], shade(at(G, G.down, i, j), G, i, j, false), "#2b3142");
     }
-    if (state.shape || state.ghost) drawShapes(G);
+    if (state.shape || state.ghost) drawShapes(G); else state.shapeLit = [];
     const notes = state.current === null ? [] : triad(state.current).notes, lit = new Set(state.shapeLit || []);
     // the corners of every copy of the torus triangle that is sounding
     for (let j = G.j0; j < G.j0 + G.r - 1; j++) for (let i = G.i0; i < G.i0 + G.c - 1; i++) {
@@ -281,7 +281,7 @@ const flat = (() => {
   cv.addEventListener("pointermove", (e) => {
     if (!drag) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-    if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
+    if (Math.hypot(dx, dy) > 10) drag.moved = true;            // a click may wobble: only a real drag scrolls
     if (drag.moved) { ox = drag.ox + dx; oy = drag.oy + dy; draw(); }
   });
   cv.addEventListener("pointermove", (e) => {              // the composer's ghost shape follows the pointer
@@ -344,6 +344,21 @@ const piano = (() => {
   }
   addEventListener("resize", size);
   const tap = (pitches) => { for (const m of pitches) glow[m] = 1; };   // a melody note: a flash, not held
+  // A key clicked: the composer puts its chord there (state.onPianoKey); elsewhere it just sounds.
+  function keyAt(x, y) {
+    const ww = w / whites.length, bw = ww * 0.62, bh = h * 0.6;
+    if (y < bh) for (let m = 21; m <= 108; m++) if (black(m)) {
+      const x0 = whites.indexOf(m - 1) * ww + ww - bw / 2;
+      if (x >= x0 && x < x0 + bw) return m;
+    }
+    return whites[Math.max(0, Math.min(whites.length - 1, Math.floor(x / ww)))];
+  }
+  cv.style.cursor = "pointer";
+  cv.addEventListener("pointerdown", (e) => {
+    const r = cv.getBoundingClientRect(), m = keyAt(e.clientX - r.left, e.clientY - r.top);
+    if (state.onPianoKey) state.onPianoKey(m);
+    else { sound([m]); press([m]); }
+  });
   return { press, tap, start: () => { size(); draw(); } };
 })();
 

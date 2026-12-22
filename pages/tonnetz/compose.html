@@ -112,7 +112,8 @@
   hear it straight away. <b>Undo</b> takes a change back.</p>
   <ol style="margin:4px 0 0;color:var(--ink);line-height:1.55">
     <li><b>Choose a starting point</b> in <b>Start from</b> above: an empty line, or one of the demos (it loads and plays).</li>
-    <li><b>Add chords</b> by clicking: pick a shape in <i>1</i>, click a note on the flat keyboard; it sounds and is added to the end of the line.
+    <li><b>Add chords</b> by clicking: pick a shape in <i>1</i>, then click a note circle on the <b>Tonnetz lattice</b> (top left) or a key on the
+      piano under it; the chord sounds and is added to the end of the line.
       Or type in the line: <code>Cv A^ Fv Gv/</code> is C, A minor, F, G7 (Ctrl+Enter plays it).</li>
     <li><b>Grow it</b> in <i>3</i>: choose what to repeat, how often and how far to move it; the grey line tells you what <b>Apply</b> will write.
       Or choose a progression and <b>Add at the end</b> (or <b>Replace the line</b>).</li>
@@ -125,10 +126,11 @@
 </header>
 <main>
   <section class="panel">
-    <h2>Flat Tonnetz keyboard <span>click a note: the chosen shape, rooted there &middot; drag to scroll</span></h2>
+    <h2>Tonnetz lattice: click a note here <span>the shape picked in 1 goes there, with that note as its root &middot; drag to scroll</span></h2>
     <canvas id="flat"></canvas>
     <div class="bar"><span id="cnow">&ndash;</span><span id="cnotes" class="dim"></span></div>
-    <canvas id="piano" title="the 88 keys: the chord's keys held, the melody's flashing"></canvas>
+    <canvas id="piano" title="click a key: the shape picked in 1, on that note"></canvas>
+    <div class="tag">or click a piano key: the shape picked in 1, on that note, around that pitch</div>
   </section>
   <section class="panel">
     <h2>The Tonnetz torus <button id="spin" style="font-size:12px;margin-left:8px">&#8635; Spinning</button> <span>the shape playing, folded onto the torus</span></h2>
@@ -261,7 +263,7 @@
   <span>X_eTaL <a href="https://github.com/softwarewrighter/X_eTaL/commit/2a31bf62820c82a638299a63b16f91059d44a9ed">2a31bf6</a></span><span class="sep">&middot;</span>
   <span class="build" data-sha="bfa7a63">build(max bfa7a63 20261221T1804)</span>
 </footer>
-<script type="module" src="tonnetz.js?ts=24"></script>
-<script type="module" src="compose.js?ts=24"></script>
+<script type="module" src="tonnetz.js?ts=25"></script>
+<script type="module" src="compose.js?ts=25"></script>
 </body>
 </html>
