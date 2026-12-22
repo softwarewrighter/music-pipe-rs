@@ -437,7 +437,7 @@ function drawTimeline() {
       const k = Number(c.dataset.k), s = song.slots[k];
       if (e.detail === 2 || e.shiftKey) { playPiece(k); return; }      // double-click: play from here
       stop(); show(k, true);
-      note(`Chord ${k + 1}: ${s.rest ? "a rest" : s.name}. Move it, delete it or change its shape with the buttons below; double-click to play from here.`);
+      note(`Chord ${k + 1}: ${s.rest ? "a rest" : s.name} is picked. Change it in Edit (left); double-click to play from here.`);
     };
     // drag a chord onto another to move it there
     c.draggable = true;
@@ -555,7 +555,7 @@ function drawChordTools() {
     <button data-a="dup">&#10697; Duplicate</button>
     ${s.rest ? "" : `<button data-a="shape" title="give it the shape picked in 1">Make it ${esc(SHAPES[curShape].sym)} (${chordName(s.root, curShape)})</button>`}
     <button data-a="del" title="Delete or Backspace">&#10005; Delete</button>
-    <span class="dim">or drag chords in the timeline to reorder them</span>`;
+    <span class="dim">or drag chords in the sequence to reorder them</span>`;
   el.querySelectorAll("input[data-a=rootpos]").forEach((x) => (x.onchange = () => editChord(selected, (c) => ((c.rootPos = x.checked), x.checked ? "root position" : "voiced smoothly"))));
   el.querySelectorAll("button").forEach((b) => (b.onclick = () => {
     const a = b.dataset.a;
@@ -889,6 +889,7 @@ function start() {
   $("readHow").onchange = reading;
   $("copyReading").onclick = () => navigator.clipboard.writeText(readingText());
   $("helpBtn").onclick = () => $("help").showModal();
+  $("helpLink").onclick = (e) => { e.preventDefault(); $("help").showModal(); };
   $("helpClose").onclick = () => $("help").close();
   addEventListener("keydown", (e) => {
     if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT" || e.metaKey || e.ctrlKey) return;

@@ -47,7 +47,7 @@
   #status { color:var(--dim); font-size:13px; }
   kbd { border:1px solid #444c63; border-bottom-width:2px; border-radius:4px; padding:0 5px; font-size:12px; }
 
-  canvas#flat, canvas#torus { height:400px; }
+  
   .wide { margin:0 20px 14px; }
   #palette { display:flex; flex-wrap:wrap; gap:6px; }
   #palette .shape { display:flex; align-items:center; gap:6px; padding:3px 8px 3px 4px; }
@@ -93,6 +93,25 @@
   #reading .lit:first-child { border-top:0; }
   #reading pre.src { margin:0; white-space:pre-wrap; font:14px/1.5 ui-monospace, Menlo, monospace; color:#ffe9a0; background:#0b0d12; border-radius:6px; padding:6px 8px; }
   #reading .out b { font-size:16px; }
+  .cols { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px; padding:0 20px 14px; align-items:start; }
+  @media (max-width: 1000px) { .cols { grid-template-columns:1fr; } }
+  .col { display:flex; flex-direction:column; gap:12px; min-width:0; }
+  .panel h2 small { color:var(--dim); font-weight:400; font-size:13px; margin-right:auto; }
+  .panel h2 { justify-content:flex-start; flex-wrap:wrap; }
+  .panel h2 > span:not(.badge) { margin-left:auto; }
+  .badge { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; padding:2px 8px; border-radius:20px; white-space:nowrap; }
+  .step.req { border-left:4px solid #3ecf8e; } .step.req .badge { background:#14402c; color:#7cffb2; }
+  .step.edit { border-left:4px solid #9cc1ff; } .step.edit .badge { background:#1c2c4a; color:#9cc1ff; }
+  .step.opt { border-left:4px solid #6b7287; } .step.opt .badge { background:#262b38; color:#c3c8d4; }
+  .panel.out { background:#141823; }
+  .how { margin:0 0 6px; color:var(--dim); font-size:13px; }
+  button.big { font-weight:700; background:#1d4a35; border-color:#3ecf8e; }
+  canvas#flat { height:300px; margin-top:8px; } canvas#torus { height:340px; }
+  #roadmap { list-style:none; display:flex; flex-wrap:wrap; gap:6px; padding:0; margin:10px 0 12px; align-items:center; font-size:14px; }
+  #roadmap li { padding:4px 10px; border-radius:20px; background:#262b38; }
+  #roadmap li b { margin-right:4px; }
+  #roadmap li.req { background:#14402c; color:#7cffb2; } #roadmap li.edit { background:#1c2c4a; color:#9cc1ff; }
+  #roadmap li.sep { background:none; color:var(--dim); }
 </style>
 <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js" } }</script>
 </head>
@@ -100,125 +119,133 @@
 <header>
   <h1>Tonnetz composer <button id="helpBtn" style="font-size:13px;margin-left:10px;vertical-align:3px">The shapes &amp; the notation</button>
     <a href="./" style="font-size:14px;color:#9cc1ff;margin-left:10px;font-weight:400">&larr; the Tonnetz explorer</a></h1>
-  <p>Chords as <b>shapes</b> on Euler's lattice: triangles, lines and diamonds. Pick a shape, click a note on the keyboard to
-  put its root there, or write a line in the notation below: a root letter and a shape (<code>C^ Fv G- Bb&lt;/&gt;</code>),
-  octave marks, beats, repeats that shift. Then give it a melody from the notes that fit. <span id="status">Starting X_eTaL&hellip;</span></p>
-<div class="bar" style="margin:10px 0 0;padding:8px 12px;background:#1b2233;border:1px solid #33405e;border-radius:8px;max-width:1100px">
-  <b>Start from</b> <select id="demo" style="min-width:24em"></select>
-  <button id="demoPlay">&#127922; a random demo</button>
-  <span class="dim">loads it into the line below (and plays it); Undo brings back what was there</span>
-</div>
-<details id="howto" open style="margin:10px 0 0;max-width:1100px">
-  <summary style="cursor:pointer;color:#9cc1ff">How to compose here</summary>
-  <p style="margin:6px 0 4px;color:var(--ink)"><b>The line (2) is the piece.</b> Every control edits that text, and <b>Play</b> plays all of it from the
-  start. With <i>hear each change</i> on, every change plays at once from the chord where it changed (the new chords flash green), so you
-  hear it straight away. <b>Undo</b> takes a change back.</p>
-  <ol style="margin:4px 0 0;color:var(--ink);line-height:1.55">
-    <li><b>Choose a starting point</b> in <b>Start from</b> above: an empty line, or one of the demos (it loads and plays).</li>
-    <li><b>Add chords</b> by clicking: pick a shape in <i>1</i>, then click a note circle on the <b>Tonnetz lattice</b> (top left) or a key on the
-      piano under it; the chord sounds and is added to the end of the line.
-      Or type in the line: <code>Cv A^ Fv Gv/</code> is C, A minor, F, G7 (Ctrl+Enter plays it).</li>
-    <li><b>Grow it</b> in <i>3</i>: choose what to repeat, how often and how far to move it; the grey line tells you what <b>Apply</b> will write.
-      Or choose a progression and <b>Add at the end</b> (or <b>Replace the line</b>).</li>
-    <li><b>Change the sound</b> anywhere: style, tempo, voicing. You hear it from the chord playing (or the one picked).</li>
-    <li><b>Give it a tune</b> in <i>4</i>: <b>Write a melody</b>, <b>New</b> for another; or pick a chord in the timeline and click notes into its grid.</li>
-    <li><b>Keep it</b> in <i>5</i>: a link, or the <code>seq</code> commands for a MIDI file and a WAV.</li>
-  </ol>
-</details>
-<p id="newer" hidden style="margin:0 20px 10px;padding:8px 12px;background:#3a3216;border:1px solid #8a7420;border-radius:6px;color:#ffe9a0"></p>
+  <p style="margin:4px 0 0">Chords as <b>shapes</b> on Euler's lattice: triangles, lines and diamonds. Make a sequence in three steps, then change it as you like. <span id="status">Starting X_eTaL&hellip;</span></p>
+<ol id="roadmap">
+  <li class="req"><b>1</b> Start</li><li class="req"><b>2</b> Add chords</li><li class="req"><b>3</b> Listen</li>
+  <li class="sep">then, if you like:</li>
+  <li class="edit"><b>&#9998;</b> Edit</li><li class="opt"><b>+</b> Grow it</li><li class="opt"><b>&#9835;</b> Melody</li><li class="opt"><b>&#8595;</b> Keep it</li>
+  <li class="sep">&middot; left: what you do &middot; right: what you made</li>
+</ol>
+<p id="newer" hidden style="margin:0 0 10px;padding:8px 12px;background:#3a3216;border:1px solid #8a7420;border-radius:6px;color:#ffe9a0"></p>
 </header>
-<main>
-  <section class="panel">
-    <h2>Tonnetz lattice: click a note here <span>the shape picked in 1 goes there, with that note as its root &middot; drag to scroll</span></h2>
-    <canvas id="flat"></canvas>
-    <div class="bar"><span id="cnow">&ndash;</span><span id="cnotes" class="dim"></span></div>
-    <canvas id="piano" title="click a key: the shape picked in 1, on that note"></canvas>
-    <div class="tag">or click a piano key: the shape picked in 1, on that note, around that pitch</div>
-  </section>
-  <section class="panel">
-    <h2>The Tonnetz torus <button id="spin" style="font-size:12px;margin-left:8px">&#8635; Spinning</button> <span>the shape playing, folded onto the torus</span></h2>
-    <canvas id="torus"></canvas>
-    <div class="bar">
-      <label class="dim">torus labels <select id="labels"><option value="playing" selected>the chord playing</option><option value="all">all notes</option><option value="none">none</option></select></label>
-      <span id="audio" style="color:#ffcf6b"></span>
+<div class="cols">
+<div class="col">
+  <section class="panel step req">
+    <h2><span class="badge">1 &middot; required</span> Start <small>empty, or a demo to change</small></h2>
+    <div class="bar" style="margin-top:0">
+      <select id="demo" style="min-width:18em;flex:1"></select>
+      <button id="demoPlay">&#127922; a random demo</button>
     </div>
   </section>
-</main>
-<section class="panel wide">
-  <h2>1. Shapes <span>click one to add it on the current root (C to start), or click a note on the lattice or piano to add the picked shape there &middot; keys 1 to 9, 0, -, = and [ pick one &middot; yellow dot: the root</span></h2>
-  <div id="palette"></div>
-  <div class="bar">
-    <label class="dim"><input id="record" type="checkbox" checked> record: a click on a shape, note or key adds the chord to the line</label>
-    <label class="dim">for <select id="recBeats"><option value="">the line's beats</option><option>1</option><option>2</option><option>3</option><option>4</option><option>8</option></select> beats</label>
-    <label class="dim">voicing <select id="voicing"><option value="smooth" selected>smooth: nearest the last chord</option><option value="root">root position</option><option value="spread">spread (open)</option></select></label>
-    <label class="dim"><input id="bass" type="checkbox" checked> root in the bass</label>
-  </div>
-</section>
-<section class="panel wide">
-  <h2>2. The line <span>the progression, as text: edit it, share it &middot; Ctrl+Enter plays</span></h2>
-  <textarea id="line" spellcheck="false" autocomplete="off"></textarea>
-  <div id="lineErr"></div>
-  <div id="note"></div>
-  <div class="bar">
-    <button id="playBtn">&#9654; Play</button>
-    <button id="fromSel" title="play from the chord picked in the timeline">&#9654; From the picked chord</button>
-    <label class="dim" title="after every change (Apply, Add, a new melody, a setting) play from where it changed"><input id="hear" type="checkbox" checked> hear each change</label>
-    <button id="undoBtn">&#8630; Undo</button>
-    <label class="dim"><input id="loopC" type="checkbox"> loop</label>
-    <label class="dim">tempo <input id="tempo" type="range" min="40" max="180" value="84"> <span id="bpm">84</span> beats/min</label>
-    <label class="dim">style <select id="style"><option value="block">block chords</option><option value="arp">arpeggio</option><option value="alberti">Alberti bass</option><option value="waltz">waltz (oom-pah-pah)</option></select></label>
-    <button id="clearBtn">Clear</button>
-    <span class="dim" id="length"></span>
-  </div>
-  <div id="timeline"></div>
-  <div id="chordTools" class="bar" style="margin-top:4px"></div>
-  <div class="tag">click a chord to pick it, then change its octave, beats or root, move, duplicate, reshape or delete it &middot; double-click to play from there &middot; &larr; &rarr; step, Alt+&larr; &rarr; move, Delete deletes</div>
-</section>
-<section class="panel wide">
-  <h2>Reading <span>the line in conventional notation &middot; literate: each line as typed, with what it plays</span></h2>
-  <div class="bar" style="margin-top:0">
-    <select id="readHow"><option value="symbol">chord symbols</option><option value="roman">Roman numerals (in the key)</option><option value="long">full names</option><option value="literate" selected>literate: typed and played</option></select>
-    <button id="copyReading">Copy as text</button>
-  </div>
-  <div id="reading"></div>
-</section>
-<section class="panel wide">
-  <h2>3. Patterns <span>higher-order: a phrase again and again, moved each time</span></h2>
-  <div class="bar">
-    repeat <select id="patN"><option value="1">the last chord</option><option value="2" selected>the last 2 chords</option><option value="3">the last 3 chords</option><option value="4">the last 4 chords</option><option value="6">the last 6 chords</option><option value="8">the last 8 chords</option><option value="sel">the text selected in the line</option></select>
-    &times; <select id="patTimes"><option>2</option><option selected>3</option><option>4</option><option>6</option><option>8</option></select>
-    moving it <select id="patShift">
+
+  <section class="panel step req">
+    <h2><span class="badge">2 &middot; required</span> Add chords <small>each click adds one chord to the end</small></h2>
+    <p class="how">Click a <b>shape</b> to add it on the current root (C to begin), <i>or</i> pick a shape and then click a <b>note</b> on the lattice
+    or a <b>piano key</b> to add it on that note. Keys 1&ndash;9, 0, -, =, [ pick shapes.</p>
+    <div id="palette"></div>
+    <canvas id="flat"></canvas>
+    <canvas id="piano" title="click a key: the picked shape, on that note"></canvas>
+    <div class="bar">
+      <label class="dim"><input id="record" type="checkbox" checked> record (a click adds the chord)</label>
+      <label class="dim">each chord <select id="recBeats"><option value="">the line's beats</option><option>1</option><option>2</option><option>3</option><option>4</option><option>8</option></select> beats</label>
+    </div>
+  </section>
+
+  <section class="panel step req">
+    <h2><span class="badge">3 &middot; required</span> Listen <small>Space plays &middot; changes play by themselves</small></h2>
+    <div class="bar" style="margin-top:0">
+      <button id="playBtn" class="big">&#9654; Play</button>
+      <button id="fromSel" title="play from the chord picked in the sequence">&#9654; From the picked chord</button>
+      <label class="dim"><input id="loopC" type="checkbox"> loop</label>
+      <label class="dim" title="after every change, play from where it changed"><input id="hear" type="checkbox" checked> hear each change</label>
+    </div>
+    <div class="bar">
+      <label class="dim">tempo <input id="tempo" type="range" min="40" max="180" value="84"> <span id="bpm">84</span>/min</label>
+      <label class="dim">style <select id="style"><option value="block">block chords</option><option value="arp">arpeggio</option><option value="alberti">Alberti bass</option><option value="waltz">waltz (oom-pah-pah)</option></select></label>
+      <label class="dim">voicing <select id="voicing"><option value="smooth" selected>smooth: nearest the last chord</option><option value="root">root position</option><option value="spread">spread (open)</option></select></label>
+      <label class="dim"><input id="bass" type="checkbox" checked> root in the bass</label>
+    </div>
+  </section>
+
+  <section class="panel step edit">
+    <h2><span class="badge">&#9998; any time</span> Edit <small>click a chord in the sequence (right) first</small></h2>
+    <div id="chordTools" class="bar" style="margin-top:0"></div>
+    <div class="bar"><button id="undoBtn">&#8630; Undo</button><button id="clearBtn">Clear all chords</button>
+      <span class="dim">keys: &larr; &rarr; pick &middot; Alt+&larr; &rarr; move &middot; Delete</span></div>
+    <p class="how">Or edit the sequence as text (<a href="#" id="helpLink">the notation</a>; Ctrl+Enter plays):</p>
+    <textarea id="line" spellcheck="false" autocomplete="off"></textarea>
+    <div id="lineErr"></div>
+  </section>
+
+  <section class="panel step opt">
+    <h2><span class="badge">+ optional</span> Grow it <small>repeat a phrase, moved each time; or add a known progression</small></h2>
+    <div class="bar" style="margin-top:0">
+      repeat <select id="patN"><option value="1">the last chord</option><option value="2" selected>the last 2 chords</option><option value="3">the last 3 chords</option><option value="4">the last 4 chords</option><option value="6">the last 6 chords</option><option value="8">the last 8 chords</option><option value="sel">the text selected in the line</option></select> &times; <select id="patTimes"><option>2</option><option selected>3</option><option>4</option><option>6</option><option>8</option></select> moving it <select id="patShift">
       <option value="">nowhere (repeat)</option><option value="+P5">a fifth up (one step &rarr;)</option><option value="-P5">a fifth down (one step &larr;)</option>
       <option value="+m3">a minor third up (/)</option><option value="-m3">a minor third down</option>
       <option value="+M3">a major third up</option><option value="-M3">a major third down (\)</option>
       <option value="+M2" selected>a whole tone up</option><option value="-M2">a whole tone down</option><option value="+m2">a semitone up</option><option value="-m2">a semitone down</option></select>
-    <button id="patApply">Apply</button>
-  </div>
-  <div id="patPreview" class="tag" style="margin-top:6px"></div>
-  <div class="bar">
-    <select id="recipe"></select>
-    <button id="recipeAdd">Add at the end</button><button id="recipeReplace">Replace the line</button>
-  </div>
-</section>
-<section class="panel wide">
-  <h2>4. Melody <span>the notes that fit each chord, in the key (major or minor, found or chosen): <b style="color:#ffe066">chord tones</b> (strong), scale tones (passing); left out: notes a semitone above a chord tone, and notes beside a chord tone the key does not have</span></h2>
-  <div class="bar">
-    <label class="dim">key <select id="key"></select></label> <b id="keyName"></b>
-    <label class="dim">notes <select id="density"><option value="sparse">sparse (half notes)</option><option value="medium" selected>medium (beats, some eighths)</option><option value="busy">busy (eighths)</option></select></label>
-    <label class="dim">shape <select id="contour"><option value="arch" selected>arch</option><option value="rise">rising</option><option value="fall">falling</option><option value="level">level</option></select></label>
-    <label class="dim">seed <input id="seed" type="number" value="7" style="width:6em;background:#232838;color:var(--ink);border:1px solid #384056;border-radius:6px;padding:5px"></label>
-    <button id="dice" title="a new seed">&#127922; New</button>
-    <button id="genAll">Write a melody</button><button id="genOne">&hellip; for this chord</button>
-    <button id="melClearOne">Clear this chord</button><button id="melClear">Clear all</button>
-  </div>
-  <p class="tag" style="margin:6px 0">The chord picked in the timeline: click a cell to put that note there (again to take it out), shift-click to hold the note before.</p>
-  <div id="melody"></div>
-</section>
-<section class="panel wide">
-  <h2>5. Keep it <span>a link with everything in it, or music-pipe-rs commands that make a MIDI file and a WAV</span></h2>
-  <div class="bar"><button id="copyLink">Copy link</button><button id="exportBtn">Show the seq commands</button></div>
-  <div id="exportBox" hidden><div class="bar"><button id="copyExport">Copy</button><span class="dim">block chords (the style is the page's), the melody on channel 1</span></div><pre id="exportOut"></pre></div>
-</section>
+      <button id="patApply">Apply</button>
+    </div>
+    <div id="patPreview" class="tag" style="margin-top:6px"></div>
+    <div class="bar">
+      <select id="recipe"></select>
+      <button id="recipeAdd">Add at the end</button><button id="recipeReplace">Replace all</button>
+    </div>
+  </section>
+
+  <section class="panel step opt">
+    <h2><span class="badge">&#9835; optional</span> Melody <small>a tune from the notes that fit; the grid is on the right</small></h2>
+    <div class="bar" style="margin-top:0">
+      <button id="genAll" class="big">Write a melody</button><button id="dice" title="a new seed">&#127922; Another</button>
+      <button id="genOne">&hellip; for the picked chord</button>
+      <button id="melClearOne">Clear the picked chord</button><button id="melClear">Clear all</button>
+    </div>
+    <div class="bar">
+      <label class="dim">key <select id="key"></select></label> <b id="keyName"></b>
+      <label class="dim">notes <select id="density"><option value="sparse">sparse (half notes)</option><option value="medium" selected>medium (beats, some eighths)</option><option value="busy">busy (eighths)</option></select></label>
+      <label class="dim">shape <select id="contour"><option value="arch" selected>arch</option><option value="rise">rising</option><option value="fall">falling</option><option value="level">level</option></select></label>
+      <label class="dim">seed <input id="seed" type="number" value="7" style="width:6em;background:#232838;color:var(--ink);border:1px solid #384056;border-radius:6px;padding:5px"></label>
+    </div>
+  </section>
+
+  <section class="panel step opt">
+    <h2><span class="badge">&#8595; optional</span> Keep it <small>a link, or commands for a MIDI file and a WAV</small></h2>
+    <div class="bar" style="margin-top:0"><button id="copyLink">Copy link</button><button id="exportBtn">Show the seq commands</button></div>
+    <div id="exportBox" hidden><div class="bar"><button id="copyExport">Copy</button><span class="dim">block chords (the style is the page's), the melody on channel 1</span></div><pre id="exportOut"></pre></div>
+  </section>
+</div>
+
+<div class="col">
+  <section class="panel out">
+    <h2>The sequence <small id="length"></small></h2>
+    <div id="note"></div>
+    <div id="timeline"></div>
+    <div class="tag">click a chord to pick it (then Edit, left) &middot; double-click to play from there</div>
+  </section>
+
+  <section class="panel out">
+    <h2>Playing now <span><span id="cnow">&ndash;</span> <span id="cnotes" class="dim"></span></span></h2>
+    <canvas id="torus"></canvas>
+    <div class="bar">
+      <button id="spin">&#8635; Spinning</button>
+      <label class="dim">labels <select id="labels"><option value="playing" selected>the chord playing</option><option value="all">all notes</option><option value="none">none</option></select></label>
+      <span id="audio" style="color:#ffcf6b"></span>
+    </div>
+  </section>
+
+  <section class="panel out">
+    <h2>Melody notes <small>the picked chord: click a cell to set a note, shift-click to hold</small></h2>
+    <p class="tag" style="margin:0 0 6px"><b style="color:#ffe066">chord tones</b> (strong) and scale tones (passing) in the key; notes that clash are left out</p>
+    <div id="melody"></div>
+  </section>
+
+  <section class="panel out">
+    <h2>Reading <span><select id="readHow"><option value="symbol">chord symbols</option><option value="roman">Roman numerals (in the key)</option><option value="long">full names</option><option value="literate" selected>literate: typed and played</option></select> <button id="copyReading">Copy</button></span></h2>
+    <div id="reading"></div>
+  </section>
+</div>
+</div>
 <dialog id="help">
   <h2>Chords as shapes on the Tonnetz</h2>
   <p>On this lattice a step right is a fifth (+7), up-right a minor third (+3), up-left a major third down (&minus;4, so down-right is
@@ -267,7 +294,7 @@
   <span>X_eTaL <a href="https://github.com/softwarewrighter/X_eTaL/commit/2a31bf62820c82a638299a63b16f91059d44a9ed">2a31bf6</a></span><span class="sep">&middot;</span>
   <span class="build" data-sha="0f5694a">build(max 0f5694a 20261221T1821)</span>
 </footer>
-<script type="module" src="tonnetz.js?ts=28"></script>
-<script type="module" src="compose.js?ts=28"></script>
+<script type="module" src="tonnetz.js?ts=29"></script>
+<script type="module" src="compose.js?ts=29"></script>
 </body>
 </html>
