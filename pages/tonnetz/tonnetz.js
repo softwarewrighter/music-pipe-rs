@@ -92,6 +92,30 @@ async function sound(pitches) {
   });
 }
 
+/** Notes at an exact time, for the composer: each sounds for dur seconds and
+ *  fades; stopAll() silences them. Returns false while the notes load. */
+const scheduled = new Set();
+function schedule(pitches, when, dur, level = 0.55) {
+  if (!ctx || buffers.size === 0) return false;
+  for (const m of pitches) {
+    if (!buffers.has(m)) continue;
+    const s = ctx.createBufferSource(), g = ctx.createGain();
+    s.buffer = buffers.get(m);
+    s.connect(g).connect(out);
+    g.gain.setValueAtTime(norm.get(m) * level, when);
+    g.gain.setTargetAtTime(0, when + Math.max(0.05, dur - 0.05), 0.08);
+    s.start(when); s.stop(when + dur + 0.6);
+    const v = { s, g }; scheduled.add(v); s.onended = () => scheduled.delete(v);
+  }
+  return true;
+}
+function stopAll() {
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  for (const v of [...scheduled, ...voices]) { try { v.g.gain.cancelScheduledValues(now); v.g.gain.setTargetAtTime(0, now, 0.03); v.s.stop(now + 0.2); } catch {} }
+  scheduled.clear(); voices = [];
+}
+
 // ---------------------------------------------------------------- playing
 /** Play triad id. From the keyboard: that triangle's pitches and its torus
  *  triangle t; otherwise X_eTaL finds the torus triangle of id nearest the
@@ -175,7 +199,8 @@ const flat = (() => {
       tri([[X(i, j), Y(i, j)], [X(i + 1, j), Y(i + 1, j)], [X(i, j + 1), Y(i, j + 1)]], shade(at(G, G.up, i, j), G, i, j, true), "#2b3142");
       tri([[X(i + 1, j), Y(i + 1, j)], [X(i, j + 1), Y(i, j + 1)], [X(i + 1, j + 1), Y(i + 1, j + 1)]], shade(at(G, G.down, i, j), G, i, j, false), "#2b3142");
     }
-    const notes = state.current === null ? [] : triad(state.current).notes, lit = new Set();
+    if (state.shape || state.ghost) drawShapes(G);
+    const notes = state.current === null ? [] : triad(state.current).notes, lit = new Set(state.shapeLit || []);
     // the corners of every copy of the torus triangle that is sounding
     for (let j = G.j0; j < G.j0 + G.r - 1; j++) for (let i = G.i0; i < G.i0 + G.c - 1; i++) {
       if (triT(G, i, j, true) === state.t) [[i, j], [i + 1, j], [i, j + 1]].forEach(([a, b]) => lit.add(`${a},${b}`));
@@ -195,6 +220,55 @@ const flat = (() => {
       g.font = "500 9px system-ui, sans-serif"; g.fillText(String(Math.floor(m / 12) - 1), x + 9, y + 6);
     }
   }
+  // The composer's chord shape (state.shape: its lattice vertices) is drawn at
+  // its own place and at every copy of it, 12 columns or 4 rows away; a ghost
+  // (state.ghost) where the pointer would put the next one.
+  function drawShapes(G) {
+    const lit = [];
+    const outline = (verts, fill, stroke, dash) => {
+      const key = new Set(verts.map(([a, b]) => `${a},${b}`)), has = (a, b) => key.has(`${a},${b}`);
+      g.save(); g.setLineDash(dash); g.lineCap = "round";
+      for (const [a, b] of verts) {                         // its triangles, filled
+        if (has(a + 1, b) && has(a, b + 1)) tri([[X(a, b), Y(a, b)], [X(a + 1, b), Y(a + 1, b)], [X(a, b + 1), Y(a, b + 1)]], fill, "transparent");
+        if (has(a + 1, b) && has(a + 1, b - 1)) tri([[X(a, b), Y(a, b)], [X(a + 1, b), Y(a + 1, b)], [X(a + 1, b - 1), Y(a + 1, b - 1)]], fill, "transparent");
+      }
+      g.strokeStyle = stroke; g.lineWidth = dash.length ? 2 : 5;
+      for (const [a, b] of verts) for (const [p, q] of [[a + 1, b], [a, b + 1], [a + 1, b - 1]]) if (has(p, q)) {
+        g.beginPath(); g.moveTo(X(a, b), Y(a, b)); g.lineTo(X(p, q), Y(p, q)); g.stroke();
+      }
+      g.restore();
+    };
+    const copies = (verts, f) => {
+      for (let cj = -3; cj <= 3; cj++) for (let ci = -3; ci <= 3; ci++) {
+        const vs = verts.map(([a, b]) => [a + 12 * ci, b + 4 * cj]);
+        if (vs.some(([a, b]) => a >= G.i0 - 2 && a < G.i0 + G.c + 2 && b >= G.j0 - 2 && b < G.j0 + G.r + 2)) f(vs, ci === 0 && cj === 0);
+      }
+    };
+    if (state.ghost) copies(state.ghost, (vs, home) => home && outline(vs, "rgba(156,193,255,0.10)", "rgba(156,193,255,0.8)", [5, 5]));
+    if (state.shape) copies(state.shape, (vs, home) => {
+      outline(vs, home ? "rgba(255,224,102,0.30)" : "rgba(255,224,102,0.12)", home ? "#ffe066" : "rgba(255,224,102,0.45)", []);
+      if (home) vs.forEach(([a, b]) => lit.push(`${a},${b}`));
+    });
+    state.shapeLit = lit;
+  }
+  /** The lattice vertex nearest a screen point, with its pitch class and pitch. */
+  function pickVertex(x, y) {
+    const G = fetchGrid();
+    const jf = (h / 2 + oy - y) / H3, if_ = (x - w / 2 - ox) / S - jf / 2;
+    let best = null;
+    for (const j of [Math.floor(jf), Math.ceil(jf)]) for (const i of [Math.floor(if_), Math.ceil(if_)]) {
+      const d = Math.hypot(X(i, j) - x, Y(i, j) - y);
+      if (!best || d < best.d) best = { i, j, d };
+    }
+    const i = best.i, j = best.j, inGrid = i >= G.i0 && i < G.i0 + G.c && j >= G.j0 && j < G.j0 + G.r;
+    return { i, j, pc: inGrid ? at(G, G.pc, i, j) : (((9 + 7 * i + 3 * j) % 12) + 12) % 12, pitch: inGrid ? at(G, G.pitch, i, j) : null };
+  }
+  /** Scroll so lattice vertex (i, j) is in view (the composer follows its chords). */
+  function reveal(i, j) {
+    const x = X(i, j), y = Y(i, j), m = S * 1.2;
+    if (x < m || x > w - m) ox += w / 2 - x;
+    if (y < m || y > h - m) oy += h / 2 - y;
+  }
   /** The triangle under a screen point: its triad, its three pitches, its cell. */
   function pick(x, y) {
     const G = fetchGrid();
@@ -210,11 +284,20 @@ const flat = (() => {
     if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
     if (drag.moved) { ox = drag.ox + dx; oy = drag.oy + dy; draw(); }
   });
+  cv.addEventListener("pointermove", (e) => {              // the composer's ghost shape follows the pointer
+    if (drag || !state.onHover) return;
+    const r = cv.getBoundingClientRect();
+    state.onHover(pickVertex(e.clientX - r.left, e.clientY - r.top));
+  });
+  cv.addEventListener("pointerleave", () => state.onHover && state.onHover(null));
   const end = (e) => {
     const d = drag;
     drag = null;                               // first: a failed play must not leave it dragging
     if (cv.hasPointerCapture(e.pointerId)) cv.releasePointerCapture(e.pointerId);
-    if (d && !d.moved && e.type === "pointerup") {
+    if (d && !d.moved && e.type === "pointerup" && state.onPick) {
+      const r = cv.getBoundingClientRect();
+      try { state.onPick(pickVertex(e.clientX - r.left, e.clientY - r.top), e); } catch (err) { console.error(err); }
+    } else if (d && !d.moved && e.type === "pointerup") {
       const r = cv.getBoundingClientRect(), p = pick(e.clientX - r.left, e.clientY - r.top);
       stopProgression();
       try { play(p.id, p.pitches, p.t); } catch (err) { $("status").textContent = `Error: ${err.message}`; console.error(err); }
@@ -225,7 +308,7 @@ const flat = (() => {
   cv.addEventListener("lostpointercapture", (e) => { drag = null; });
   addEventListener("resize", () => { size(); draw(); });
   size();
-  return { draw, pick, size };
+  return { draw, pick, pickVertex, reveal, size };
 })();
 
 // ---------------------------------------------------------------- piano
@@ -260,7 +343,8 @@ const piano = (() => {
     requestAnimationFrame(draw);
   }
   addEventListener("resize", size);
-  return { press, start: () => { size(); draw(); } };
+  const tap = (pitches) => { for (const m of pitches) glow[m] = 1; };   // a melody note: a flash, not held
+  return { press, tap, start: () => { size(); draw(); } };
 })();
 
 // ---------------------------------------------------------------- torus
@@ -361,9 +445,14 @@ const torus = (() => {
     const col = geo.getAttribute("color"), hist = state.thist, cur = state.t, c = new THREE.Color();
     const tone = new Map();
     hist.forEach((t, k) => tone.set(t, hist.length - 1 - k));
+    // the composer's shape: its vertices, folded onto the torus's 12 x 4
+    const fold = ([a, b]) => `${((a % 12) + 12) % 12},${((b % 4) + 4) % 4}`;
+    const sv = state.shape ? new Set(state.shape.map(fold)) : null;
+    const inShape = (t) => sv && corners(t).every((v) => sv.has(fold(v)));
     for (let f = 0; f < faceTri.length; f++) {
       const t = faceTri[f], age = tone.has(t) ? tone.get(t) : 99;
-      if (t === cur) c.copy(HOT);
+      if (sv) c.copy(inShape(t) ? HOT : BASE);
+      else if (t === cur) c.copy(HOT);
       else if (age < 10) c.copy(BASE).lerp(cells.id[t] & 1 ? MIN : MAJ, 0.8 - age * 0.07);
       else if (state.current !== null && cells.id[t] === state.current) c.copy(BASE).lerp(HOT, 0.12);
       else c.copy(BASE);
@@ -372,7 +461,16 @@ const torus = (() => {
     col.needsUpdate = true;
     const mode = $("labels").value;              // none, playing or all
     labels.forEach((sp) => (sp.visible = false));
-    all.forEach((sp) => (sp.visible = mode === "all"));
+    all.forEach((sp) => (sp.visible = mode === "all" || (sv && mode !== "none" && sv.has(fold(sp.userData.ij)))));
+    if (sv) {                                   // the composer's chord: light its notes, turn to it, draw its path
+      all.forEach((sp) => { const on = sv.has(fold(sp.userData.ij)); setText(sp, noteName(sp.userData.m)); sp.material.color.set(on ? 0xffffff : 0xdddddd); sp.scale.setScalar(on ? 0.42 : 0.34); });
+      const c0 = new THREE.Vector3(); state.shape.forEach((v) => c0.add(at(v[0], v[1], 0)));
+      c0.divideScalar(state.shape.length);
+      if (motion === "follow") aim = { yaw: Math.atan2(c0.x, c0.z), pitch: 0.62 };
+      const pts = (state.shapePath || []).slice(-16).map(([a, b]) => at(a, b, 0.05));
+      path.geometry.dispose(); path.geometry = new THREE.BufferGeometry().setFromPoints(pts.length > 1 ? pts : []);
+      return;
+    }
     if (cur !== null && mode !== "none") {
       corners(cur).forEach(([i, j], k) => {
         const sp = labels[k];
@@ -546,7 +644,7 @@ function playPreset() {
 // names a newer script than this one, offer a reload.
 async function checkVersion() {
   try {
-    const html = await (await fetch(`./?v=${Date.now()}`, { cache: "no-store" })).text();
+    const html = await (await fetch(`${location.pathname}?v=${Date.now()}`, { cache: "no-store" })).text();
     const live = (html.match(/tonnetz\.js\?ts=(\d+)/) || [])[1];
     if (live && Number(live) > Number(VERSION)) {
       $("newer").innerHTML = 'A newer version of this page is out. <a href="#" id="reloadNow">Reload</a>';
@@ -563,6 +661,14 @@ async function main() {
     if (!hello.startsWith("ready")) throw new Error(hello);
     state.ready = true;
     $("status").textContent = "X_eTaL is running.";
+    state.api = { query, schedule, stopAll, audio, sound, piano, flat, torus, noteName, NAMES, ctx: () => ctx };
+    if (!$("preset")) {                         // the composer page: the views and the sound, its own controls
+      torus.build(); torus.size(); torus.paint(); torus.frame();
+      flat.size(); flat.draw(); piano.start();
+      $("labels").onchange = () => torus.paint();
+      dispatchEvent(new Event("tonnetz-ready"));
+      return;
+    }
     const groups = [["Tonnetz paths", PRESETS, 0], ["Classical, longer", CLASSICAL, PRESETS.length],
                     ["Holiday beds as chords", HOLIDAY, PRESETS.length + CLASSICAL.length]];
     for (const [label, list, off] of groups) {

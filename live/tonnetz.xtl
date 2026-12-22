@@ -167,6 +167,53 @@ h:t_orus := { (s, big, small) ->
   "tri " c_at f_ormat r_avel 2 1 t_ranspose t
 }
 
+### Chord shapes, keys and melody notes (for the composer, compose.html)
+## The shapes a chord can make on the lattice, as offsets (di, dj) from its
+## root vertex, one shape after another (sk is the shape of each offset). In
+## the composer's notation (compose.js), after the root letter:
+##  0 v   major triangle (points down)      1 ^   minor triangle (points up)
+##  2 -   three to the right, fifths (sus2) 3 /   three up-right, minor thirds (dim)
+##  4 \   three up-left, major thirds (aug)  5 </> two triangles on a / edge (maj7)
+##  6 <\> two triangles on a \ edge (m7)     7 <-> two triangles on a - edge (both thirds)
+##  8 v/  major, a minor third above its fifth (dominant 7)
+##  9 /^  a / line and the triangle on it (half-diminished, m7b5)
+## 10 //  four up-right (dim7)              11 v-  major and the next fifth (add9)
+## 12 --  four to the right (quartal)
+SK := 0 0 0 1 1 1 2 2 2 3 3 3 4 4 4 5 5 5 5 6 6 6 6 7 7 7 7 8 8 8 8 9 9 9 9 10 10 10 10 11 11 11 11 12 12 12 12
+DI := 0 1 1 0 1 0 0 1 2 0 0 0 0 -1 -2 0 1 1 2 0 1 0 1 0 1 1 0 0 1 1 1 0 0 0 1 0 0 0 0 0 1 1 2 0 1 2 3
+DJ := 0 0 -1 0 0 1 0 0 0 0 1 2 0 1 2 0 0 -1 -1 0 0 1 1 0 0 -1 1 0 0 -1 1 0 1 2 1 0 1 2 3 0 0 -1 0 0 0 0 0
+## Every offset's interval above the root, in semitones.
+h:i_vals := { @ -> ((7 * DI) + 3 * DJ) m_od 12 }
+h:s_hapes := { @ ->
+  _ := p_rint! "sk " c_at f_ormat SK
+  _ := p_rint! "di " c_at f_ormat DI
+  _ := p_rint! "dj " c_at f_ormat DJ
+  "iv " c_at f_ormat h:i_vals @
+}
+## The major scale, as a mask over the 12 pitch classes from its tonic.
+MAJOR := 1 0 1 0 1 1 0 1 0 1 0 1
+## The major key that holds the most of the pitch classes ps (counted as
+## often as they come), the first one's root winning a tie, then the last's:
+## "key TONIC" and each key's score.
+h:k_ey := { ps ->
+  ts := (r_ange 12) - 1
+  fit := '+ r_/ (1 + (ps '- t_able ts) m_od 12) s_elect MAJOR
+  score := (4 * fit) + (2 * ts = f_irst ps) + ts = f_irst r_ev ps
+  k := f_irst g_rade n_eg score
+  _ := p_rint! "scores " c_at f_ormat score
+  "key " c_at f_ormat k - 1
+}
+## Each of the 12 pitch classes for a melody over chord ps in key t: 2 a
+## chord tone, 1 a scale tone that is not a semitone above a chord tone (an
+## "avoid" note), 0 outside: "fit C0 ... C11".
+h:f_it := { (t, ps) ->
+  pcs := (r_ange 12) - 1
+  chord := 0 < '+ r_/ ps '= t_able pcs
+  scale := (1 + (pcs - t) m_od 12) s_elect MAJOR
+  avoid := 11 o_- chord
+  "fit " c_at f_ormat (2 * chord) + (1 - chord) * scale * 1 - avoid
+}
+
 ### Lines in, answers out
 ## The numbers after a command's word, as Ints or as Floats.
 h:i_nts := { text -> f_loor n_umbers text }
@@ -182,7 +229,11 @@ h:c_cells := { @ ->
   _ := p_rint! "p2 " c_at f_ormat p2
   "p3 " c_at f_ormat p3
 }
+h:c_fit := { text -> n := h:i_nts text; h:f_it (f_irst n, 1 d_rop n) }
 h:a_nswer := { line ->
+  line m_atch "shapes" ? h:s_hapes @
+  (4 t_ake line) m_atch "key " ? h:k_ey h:i_nts 4 d_rop line
+  (4 t_ake line) m_atch "fit " ? h:c_fit 4 d_rop line
   (5 t_ake line) m_atch "grid " ? h:c_grid 5 d_rop line
   (6 t_ake line) m_atch "triad " ? h:t_riad f_irst h:i_nts 6 d_rop line
   (5 t_ake line) m_atch "walk " ? h:c_walk 5 d_rop line

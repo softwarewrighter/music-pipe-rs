@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<title>Tonnetz composer: chord shapes, patterns and melody</title>
+<style>
+  :root { --bg:#0f1117; --panel:#171a23; --ink:#e7e9ee; --dim:#9aa1b2; --line:#2a2f3d; --maj:#f2a65a; --min:#6aa9e9; --hot:#ffe066; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; }
+  header { padding:14px 20px 4px; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  header p { margin:0; color:var(--dim); max-width:1100px; }
+  main { display:grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap:14px; padding:14px 20px; }
+  @media (max-width: 980px) { main { grid-template-columns: 1fr; } }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 12px; min-width:0; }
+  .panel h2 { font-size:15px; margin:0 0 6px; display:flex; justify-content:space-between; gap:8px; align-items:baseline; }
+  .panel h2 span { color:var(--dim); font-weight:400; font-size:13px; }
+  canvas { display:block; width:100%; height:460px; border-radius:8px; background:#0b0d12; touch-action:none; }
+  #flat { cursor:pointer; }
+  #piano { height:74px; margin-top:10px; background:#0b0d12; }
+  #torus { cursor:grab; }
+  .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:10px; }
+  button, select, input[type=text] { background:#232838; color:var(--ink); border:1px solid #384056; border-radius:6px; padding:6px 10px; font:inherit; }
+  button:hover { border-color:#5a6588; cursor:pointer; }
+  button.on { background:#3a4467; border-color:#7d8bc0; }
+  input[type=text] { min-width:260px; flex:1; }
+  #now { font-size:22px; font-weight:600; min-width:7ch; }
+  #notes, .dim { color:var(--dim); }
+  #trail { margin-top:8px; color:var(--dim); font-size:13px; min-height:2.6em; word-break:break-word; }
+  #trail b { color:var(--ink); font-weight:600; }
+  #trail i { color:var(--hot); font-style:normal; }
+  .legend { display:flex; gap:14px; flex-wrap:wrap; font-size:13px; color:var(--dim); margin-top:8px; }
+  .sw { display:inline-block; width:12px; height:12px; border-radius:2px; vertical-align:-1px; margin-right:4px; }
+  dialog { background:#171a23; color:var(--ink); border:1px solid #384056; border-radius:10px; max-width:760px; padding:18px 22px; line-height:1.5; }
+  dialog::backdrop { background:rgba(5,7,12,0.7); }
+  dialog h2 { margin:0 0 8px; font-size:18px; }
+  dialog a { color:#9cc1ff; }
+  footer.std { margin:0 20px 20px; padding-top:12px; border-top:1px solid #2a3142; max-width:none; }
+  footer .sep { margin:0 6px; }
+  footer a { color:#9cc1ff; }
+  footer { padding:0 20px 20px; color:var(--dim); font-size:13px; max-width:1100px; }
+  footer code { color:var(--ink); }
+  #status { color:var(--dim); font-size:13px; }
+  kbd { border:1px solid #444c63; border-bottom-width:2px; border-radius:4px; padding:0 5px; font-size:12px; }
+
+  canvas#flat, canvas#torus { height:400px; }
+  .wide { margin:0 20px 14px; }
+  #palette { display:flex; flex-wrap:wrap; gap:6px; }
+  #palette .shape { display:flex; align-items:center; gap:6px; padding:3px 8px 3px 4px; }
+  #palette .shape span { font-size:13px; line-height:1.1; text-align:left; }
+  #palette .shape b { font-family:ui-monospace, Menlo, monospace; font-size:14px; }
+  #palette .shape i { color:var(--dim); font-style:normal; display:block; font-size:12px; }
+  #line { width:100%; min-height:64px; resize:vertical; background:#0b0d12; color:var(--ink); border:1px solid #384056; border-radius:8px;
+          padding:8px 10px; font:15px/1.5 ui-monospace, Menlo, Consolas, monospace; }
+  #lineErr { color:#ff8a7a; font-size:13px; min-height:1.3em; }
+  #timeline { display:flex; gap:4px; overflow-x:auto; padding:4px 0 6px; }
+  #timeline .chip { display:flex; flex-direction:column; align-items:flex-start; padding:4px 8px; min-width:46px; text-align:left; }
+  #timeline .chip small { color:var(--dim); font-size:11px; }
+  #timeline .chip.rest { opacity:.55; }
+  #timeline .chip.now { background:#4a4320; border-color:#ffe066; }
+  #melody { overflow-x:auto; }
+  #melody table { border-collapse:collapse; font-size:12px; }
+  #melody th { color:var(--dim); font-weight:500; padding:0 6px; text-align:right; white-space:nowrap; }
+  #melody th.off { color:#596079; }
+  #melody th.c2 { color:#ffe066; }
+  #melody td { width:26px; height:17px; border:1px solid #262c3b; cursor:pointer; background:#121520; }
+  #melody td.c2 { background:#1d2130; }
+  #melody td.off { border-left-color:#1a1e2a; }
+  #melody td.on { background:#ffe066; }
+  #melody td.held { background:#8a7a33; }
+  #melody td:hover { outline:1px solid #9cc1ff; }
+  #exportOut { white-space:pre-wrap; word-break:break-all; background:#0b0d12; border:1px solid #2a3142; border-radius:8px; padding:10px; font:12px/1.45 ui-monospace, Menlo, monospace; max-height:260px; overflow:auto; }
+  #cnow { font-size:22px; font-weight:600; min-width:7ch; }
+  table.ref { border-collapse:collapse; font-size:14px; }
+  table.ref td, table.ref th { border-bottom:1px solid #2a3142; padding:3px 10px 3px 0; text-align:left; vertical-align:top; }
+  table.ref code, dialog code { color:#ffe9a0; }
+  .tag { font-size:12px; color:var(--dim); }
+  #reading .read { font-size:17px; margin-top:8px; line-height:1.8; }
+  #reading .lit { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.4fr); gap:14px; border-top:1px solid #262c3b; padding:8px 0; }
+  #reading .lit:first-child { border-top:0; }
+  #reading pre.src { margin:0; white-space:pre-wrap; font:14px/1.5 ui-monospace, Menlo, monospace; color:#ffe9a0; background:#0b0d12; border-radius:6px; padding:6px 8px; }
+  #reading .out b { font-size:16px; }
+</style>
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js" } }</script>
+</head>
+<body>
+<header>
+  <h1>Tonnetz composer <button id="helpBtn" style="font-size:13px;margin-left:10px;vertical-align:3px">The shapes &amp; the notation</button>
+    <a href="./" style="font-size:14px;color:#9cc1ff;margin-left:10px;font-weight:400">&larr; the Tonnetz explorer</a></h1>
+  <p>Chords as <b>shapes</b> on Euler's lattice: triangles, lines and diamonds. Pick a shape, click a note on the keyboard to
+  put its root there, or write a line in the notation below: a root letter and a shape (<code>C^ Fv G- Bb&lt;/&gt;</code>),
+  octave marks, beats, repeats that shift. Then give it a melody from the notes that fit. <span id="status">Starting X_eTaL&hellip;</span></p>
+<p id="newer" hidden style="margin:0 20px 10px;padding:8px 12px;background:#3a3216;border:1px solid #8a7420;border-radius:6px;color:#ffe9a0"></p>
+</header>
+<main>
+  <section class="panel">
+    <h2>Flat Tonnetz keyboard <span>click a note: the chosen shape, rooted there &middot; drag to scroll</span></h2>
+    <canvas id="flat"></canvas>
+    <div class="bar"><span id="cnow">&ndash;</span><span id="cnotes" class="dim"></span></div>
+    <canvas id="piano" title="the 88 keys: the chord's keys held, the melody's flashing"></canvas>
+  </section>
+  <section class="panel">
+    <h2>The Tonnetz torus <button id="spin" style="font-size:12px;margin-left:8px">&#8635; Spinning</button> <span>the shape playing, folded onto the torus</span></h2>
+    <canvas id="torus"></canvas>
+    <div class="bar">
+      <label class="dim">torus labels <select id="labels"><option value="playing" selected>the chord playing</option><option value="all">all notes</option><option value="none">none</option></select></label>
+      <span id="audio" style="color:#ffcf6b"></span>
+    </div>
+  </section>
+</main>
+<section class="panel wide">
+  <h2>1. Shapes <span>pick one (or press 1 to 9, 0, -, = and [), then click a note on the keyboard &middot; yellow dot: the root</span></h2>
+  <div id="palette"></div>
+  <div class="bar">
+    <label class="dim"><input id="record" type="checkbox" checked> record: a click adds the chord to the line</label>
+    <label class="dim">for <select id="recBeats"><option value="">the line's beats</option><option>1</option><option>2</option><option>3</option><option>4</option><option>8</option></select> beats</label>
+    <label class="dim">voicing <select id="voicing"><option value="smooth" selected>smooth: nearest the last chord</option><option value="root">root position</option><option value="spread">spread (open)</option></select></label>
+    <label class="dim"><input id="bass" type="checkbox" checked> root in the bass</label>
+  </div>
+</section>
+<section class="panel wide">
+  <h2>2. The line <span>the progression, as text: edit it, share it &middot; Ctrl+Enter plays</span></h2>
+  <textarea id="line" spellcheck="false" autocomplete="off"></textarea>
+  <div id="lineErr"></div>
+  <div class="bar">
+    <button id="playBtn">&#9654; Play</button>
+    <label class="dim"><input id="loopC" type="checkbox"> loop</label>
+    <label class="dim">tempo <input id="tempo" type="range" min="40" max="180" value="84"> <span id="bpm">84</span> beats/min</label>
+    <label class="dim">style <select id="style"><option value="block">block chords</option><option value="arp">arpeggio</option><option value="alberti">Alberti bass</option><option value="waltz">waltz (oom-pah-pah)</option></select></label>
+    <button id="clearBtn">Clear</button>
+    <span class="dim" id="length"></span>
+  </div>
+  <div id="timeline"></div>
+  <div class="tag">click a chord to hear it and find it in the line &middot; double-click to play from there &middot; &larr; &rarr; step</div>
+</section>
+<section class="panel wide">
+  <h2>Reading <span>the line in conventional notation &middot; literate: each line as typed, with what it plays</span></h2>
+  <div class="bar" style="margin-top:0">
+    <select id="readHow"><option value="symbol">chord symbols</option><option value="roman">Roman numerals (in the key)</option><option value="long">full names</option><option value="literate" selected>literate: typed and played</option></select>
+    <button id="copyReading">Copy as text</button>
+  </div>
+  <div id="reading"></div>
+</section>
+<section class="panel wide">
+  <h2>3. Patterns <span>higher-order: a phrase again and again, moved each time</span></h2>
+  <div class="bar">
+    repeat <select id="patN"><option value="1">the last chord</option><option value="2" selected>the last 2</option><option value="3">the last 3</option><option value="4">the last 4</option><option value="6">the last 6</option><option value="8">the last 8</option></select>
+    <span class="dim">(or the text you select)</span>
+    &times; <select id="patTimes"><option>2</option><option selected>3</option><option>4</option><option>6</option><option>8</option></select>
+    moving it <select id="patShift">
+      <option value="">nowhere (repeat)</option><option value="+P5">a fifth up (one step &rarr;)</option><option value="-P5">a fifth down (one step &larr;)</option>
+      <option value="+m3">a minor third up (/)</option><option value="-m3">a minor third down</option>
+      <option value="+M3">a major third up</option><option value="-M3">a major third down (\)</option>
+      <option value="+M2" selected>a whole tone up</option><option value="-M2">a whole tone down</option><option value="+m2">a semitone up</option><option value="-m2">a semitone down</option></select>
+    <button id="patApply">Apply</button>
+    <select id="recipe"></select>
+  </div>
+</section>
+<section class="panel wide">
+  <h2>4. Melody <span>the notes that fit each chord: <b style="color:#ffe066">chord tones</b> (strong), scale tones (passing); notes a semitone above a chord tone are left out</span></h2>
+  <div class="bar">
+    <label class="dim">key <select id="key"></select></label> <b id="keyName"></b>
+    <label class="dim">notes <select id="density"><option value="sparse">sparse (half notes)</option><option value="medium" selected>medium (beats, some eighths)</option><option value="busy">busy (eighths)</option></select></label>
+    <label class="dim">shape <select id="contour"><option value="arch" selected>arch</option><option value="rise">rising</option><option value="fall">falling</option><option value="level">level</option></select></label>
+    <label class="dim">seed <input id="seed" type="number" value="7" style="width:6em;background:#232838;color:var(--ink);border:1px solid #384056;border-radius:6px;padding:5px"></label>
+    <button id="dice" title="a new seed">&#127922; New</button>
+    <button id="genAll">Write a melody</button><button id="genOne">&hellip; for this chord</button>
+    <button id="melClearOne">Clear this chord</button><button id="melClear">Clear all</button>
+  </div>
+  <p class="tag" style="margin:6px 0">The chord picked in the timeline: click a cell to put that note there (again to take it out), shift-click to hold the note before.</p>
+  <div id="melody"></div>
+</section>
+<section class="panel wide">
+  <h2>5. Keep it <span>a link with everything in it, or music-pipe-rs commands that make a MIDI file and a WAV</span></h2>
+  <div class="bar"><button id="copyLink">Copy link</button><button id="exportBtn">Show the seq commands</button></div>
+  <div id="exportBox" hidden><div class="bar"><button id="copyExport">Copy</button><span class="dim">block chords (the style is the page's), the melody on channel 1</span></div><pre id="exportOut"></pre></div>
+</section>
+<dialog id="help">
+  <h2>Chords as shapes on the Tonnetz</h2>
+  <p>On this lattice a step right is a fifth (+7), up-right a minor third (+3), up-left a major third down (&minus;4, so down-right is
+  a major third up). Any connected set of points is a chord. The small ones:</p>
+  <table class="ref">
+    <tr><th>points</th><th>shape</th><th>notation</th><th>chord on C</th></tr>
+    <tr><td>3</td><td>triangle pointing down</td><td><code>Cv</code> (or <code>C</code>)</td><td>C major: C E G</td></tr>
+    <tr><td>3</td><td>triangle pointing up</td><td><code>C^</code> (or <code>Cm</code>)</td><td>C minor: C Eb G</td></tr>
+    <tr><td>3</td><td>line to the right (fifths)</td><td><code>C-</code></td><td>C G D: Csus2 (Gsus4)</td></tr>
+    <tr><td>3</td><td>line up-right (minor thirds)</td><td><code>C/</code></td><td>C Eb Gb: diminished</td></tr>
+    <tr><td>3</td><td>line up-left (major thirds)</td><td><code>C\</code></td><td>C Ab E: augmented</td></tr>
+    <tr><td>4</td><td>two triangles sharing a / edge</td><td><code>C&lt;/&gt;</code></td><td>C E G B: Cmaj7 (C major + E minor, an L pair)</td></tr>
+    <tr><td>4</td><td>two triangles sharing a \ edge</td><td><code>C&lt;\&gt;</code></td><td>C Eb G Bb: Cm7 (C minor + Eb major, an R pair; also Eb6)</td></tr>
+    <tr><td>4</td><td>two triangles sharing a &minus; edge</td><td><code>C&lt;-&gt;</code></td><td>C Eb E G: both thirds (C major + C minor, a P pair)</td></tr>
+    <tr><td>4</td><td>triangle with a / tail</td><td><code>Cv/</code> (or <code>C7</code>)</td><td>C E G Bb: dominant seventh</td></tr>
+    <tr><td>4</td><td>/ line with a triangle</td><td><code>C/^</code> (or <code>Cm7b5</code>)</td><td>C Eb Gb Bb: half-diminished</td></tr>
+    <tr><td>4</td><td>line of four up-right</td><td><code>C//</code> (or <code>Cdim7</code>)</td><td>C Eb Gb A: diminished seventh</td></tr>
+    <tr><td>4</td><td>triangle with a &minus; tail</td><td><code>Cv-</code> (or <code>Cadd9</code>)</td><td>C E G D: add nine</td></tr>
+    <tr><td>4</td><td>line of four to the right</td><td><code>C--</code></td><td>C G D A: quartal (stacked fourths, inverted)</td></tr>
+  </table>
+  <p><b>What else is there?</b> There are three diamonds, not one: two triangles always share one of the three edge
+  directions, and each gives a different seventh chord (the P, L and R pairs). Beyond these: two points (an edge) are the
+  three consonant dyads, a fifth, a minor and a major third; bent three-point paths are shell voicings (C E B: root, third,
+  seventh); three triangles in a strip are five-note ninth chords (C E G B D, Cmaj9); the six triangles round one point make
+  a seven-note hexagon; and the major scale itself is a compact seven-point patch. Lines of major thirds stop at three: the
+  fourth point is the root again.</p>
+  <h2>The notation</h2>
+  <table class="ref">
+    <tr><td><code>C^ Ebv F#- Bb&lt;/&gt; G7</code></td><td>chords: a root (A to G, # or b), then its shape</td></tr>
+    <tr><td><code>C^' &nbsp; Gv, &nbsp; Fv''</code></td><td>' an octave up, , an octave down (the next chords follow from there)</td></tr>
+    <tr><td><code>Cv:2 &nbsp; A^:1.5</code></td><td>beats (otherwise the line's beats, 4 to start)</td></tr>
+    <tr><td><code>Cv!</code></td><td>root position, not the smoothest move</td></tr>
+    <tr><td><code>Cv LPLP</code></td><td>neo-Riemannian steps from the triangle before: P, L, R</td></tr>
+    <tr><td><code>. &nbsp; .:2</code></td><td>a rest</td></tr>
+    <tr><td><code>(Cv A^)*3</code></td><td>a phrase three times</td></tr>
+    <tr><td><code>(Cv A^)*3@+P5 &nbsp; @-m3 &nbsp; @+2 &nbsp; @/</code></td><td>three times, each a fifth higher (or a minor third lower, 2 semitones higher, one lattice step up-right)</td></tr>
+    <tr><td><code>bpm=96 beats=2 style=arp voice=smooth bass=off</code></td><td>settings, from there on (style: block arp alberti waltz; voice: smooth root spread)</td></tr>
+    <tr><td><code>| &nbsp; # comment</code></td><td>bar lines and comments are skipped</td></tr>
+  </table>
+  <p style="text-align:right;margin:10px 0 0"><button id="helpClose">Close</button></p>
+</dialog>
+<footer class="std">
+  <span>Copyright (c) 2026 Michael A Wright</span><span class="sep">&middot;</span>
+  <span><a href="https://github.com/softwarewrighter/music-pipe-rs/blob/main/LICENSE">MIT License</a></span><span class="sep">&middot;</span>
+  <a href="https://github.com/softwarewrighter/music-pipe-rs">GitHub</a><span class="sep">&middot;</span>
+  <span>X_eTaL <a href="https://github.com/softwarewrighter/X_eTaL/commit/2a31bf62820c82a638299a63b16f91059d44a9ed">2a31bf6</a></span><span class="sep">&middot;</span>
+  <span class="build" data-sha="78f19c5">build(max 78f19c5 20261221T1652)</span>
+</footer>
+<script type="module" src="tonnetz.js?ts=18"></script>
+<script type="module" src="compose.js?ts=18"></script>
+</body>
+</html>

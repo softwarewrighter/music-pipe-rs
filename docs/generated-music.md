@@ -176,6 +176,11 @@ torus is that 12 x 4 tile glued up: the columns the long way round (the
 pitch rising to the one seam, B7 to A0), the rows around the tube, through
 the hole. That is 96 chord triangles, every triad 4 times in 4 octaves.
 
+The composer, `pages/tonnetz/compose.html`, builds chords from shapes on
+the lattice (triangles, lines, diamonds), writes them in a small notation,
+repeats phrases with a shift, adds a melody from the notes that fit, and
+exports `seq` commands; see [tonnetz-composer.md](tonnetz-composer.md).
+
 - `live/tonnetz.xtl`: the music theory, in X_eTaL (lattice and its pitches, triads, P/L/R,
   the shortest P/L/R word between two chords, the nearest torus copy of a chord,
   the torus mesh), compiled to
